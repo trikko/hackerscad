@@ -12,26 +12,26 @@ import std.conv : to;
 import std.format : format;
 import std.string : strip, stripLeft;
 
-import gdk.rectangle : Rectangle;
-import gdk.types : ModifierType, KEY_Down, KEY_Escape, KEY_BackSpace, KEY_KP_Enter, KEY_Return, KEY_Up, KEY_k, KEY_K,
+import gid.gdk.rectangle : Rectangle;
+import gid.gdk.types : ModifierType, KEY_Down, KEY_Escape, KEY_BackSpace, KEY_KP_Enter, KEY_Return, KEY_Up, KEY_k, KEY_K,
     KEY_d, KEY_slash;
-import gtk.box : Box;
-import gtk.button : Button;
-import gtk.entry : Entry;
-import gtk.event_controller_key : EventControllerKey;
-import gtk.label : Label;
-import gtk.popover : Popover;
-import gtk.revealer : Revealer;
-import gtk.scrolled_window : ScrolledWindow;
-import gtk.search_entry : SearchEntry;
-import gtk.text_iter : TextIter;
-import gtk.toggle_button : ToggleButton;
-import gtk.types : Align, Orientation, PolicyType, PositionType;
-import gtk.widget : Widget;
-import gtksource.buffer : SourceBuffer = Buffer;
-import gtksource.search_context : SearchContext;
-import gtksource.search_settings : SearchSettings;
-import gtksource.view : SourceView = View;
+import gid.gtk.box : Box;
+import gid.gtk.button : Button;
+import gid.gtk.entry : Entry;
+import gid.gtk.event_controller_key : EventControllerKey;
+import gid.gtk.label : Label;
+import gid.gtk.popover : Popover;
+import gid.gtk.revealer : Revealer;
+import gid.gtk.scrolled_window : ScrolledWindow;
+import gid.gtk.search_entry : SearchEntry;
+import gid.gtk.text_iter : TextIter;
+import gid.gtk.toggle_button : ToggleButton;
+import gid.gtk.types : Align, Orientation, PolicyType, PositionType;
+import gid.gtk.widget : Widget;
+import gid.gtksource.buffer : SourceBuffer = Buffer;
+import gid.gtksource.search_context : SearchContext;
+import gid.gtksource.search_settings : SearchSettings;
+import gid.gtksource.view : SourceView = View;
 
 /// The modifier of the shortcuts: Ctrl, and Cmd on macOS (GTK 4's <Primary>
 /// is Ctrl everywhere, Cmd comes as Meta).
@@ -59,7 +59,7 @@ final class EditorTools
         buildBar();
         buildGoTo();
         auto keys = new EventControllerKey;
-        keys.setPropagationPhase(imported!"gtk.types".PropagationPhase.Capture);
+        keys.setPropagationPhase(imported!"gid.gtk.types".PropagationPhase.Capture);
         keys.connectKeyPressed((uint key, uint code, ModifierType state) => onKey(key, state));
         editor.addController(keys);
     }
@@ -449,7 +449,7 @@ private:
             return false;
         if (key == KEY_BackSpace)
             return removePair();
-        return typePaired(cast(dchar) imported!"gdk.global".keyvalToUnicode(key));
+        return typePaired(cast(dchar) imported!"gid.gdk.global".keyvalToUnicode(key));
     }
 
     // ------------------------------------------------------------ brackets and quotes

@@ -10,7 +10,7 @@ version (Windows):
 
 import core.sys.windows.windows;
 
-import gtk.window : Window;
+import gid.gtk.window : Window;
 
 /// Puts the hit test before GTK's: where GTK answers "client area" and
 /// `isCaption` says the point (in the window's coordinates, GTK's logical
@@ -37,8 +37,8 @@ void captionHitTest(Window window, bool delegate(double x, double y) isCaption)
     // place: GTK sets the styles as it shows it, working out its position and size from them, and given
     // before, the window ended out of the screen
     window.connectMap(() {
-        import glib.global : idleAdd;
-        import glib.types : PRIORITY_DEFAULT_IDLE;
+        import gid.glib.global : idleAdd;
+        import gid.glib.types : PRIORITY_DEFAULT_IDLE;
         idleAdd(PRIORITY_DEFAULT_IDLE, () {
             if (!framed)
             {

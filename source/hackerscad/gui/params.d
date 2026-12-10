@@ -8,16 +8,16 @@ import std.algorithm : map, countUntil;
 import std.array : array;
 import std.conv : to;
 
-import gtk.box : Box;
-import gtk.label : Label;
-import gtk.spin_button : SpinButton;
-import gtk.switch_ : Switch;
-import gtk.drop_down : DropDown;
-import gtk.entry : Entry;
-import gtk.button : Button;
-import gtk.separator : Separator;
-import gtk.widget : Widget;
-import gtk.types : Orientation, Align, StateFlags;
+import gid.gtk.box : Box;
+import gid.gtk.label : Label;
+import gid.gtk.spin_button : SpinButton;
+import gid.gtk.switch_ : Switch;
+import gid.gtk.drop_down : DropDown;
+import gid.gtk.entry : Entry;
+import gid.gtk.button : Button;
+import gid.gtk.separator : Separator;
+import gid.gtk.widget : Widget;
+import gid.gtk.types : Orientation, Align, StateFlags;
 
 import hackerscad.lang.interp : ParamInfo;
 import hackerscad.lang.value;
@@ -134,7 +134,7 @@ final class ParamsPanel
     /// they would all share the last one).
     private Box partRow(size_t index, string name, uint color, bool visible)
     {
-        import gtk.check_button : CheckButton;
+        import gid.gtk.check_button : CheckButton;
 
         auto row = new Box(Orientation.Horizontal, 6);
         auto check = new CheckButton;
@@ -264,12 +264,12 @@ private:
     /// its line in the code (`line` 0: neither).
     Widget row(string text, string name, int line, Widget editor, string defaultText)
     {
-        import gtk.gesture_click : GestureClick;
+        import gid.gtk.gesture_click : GestureClick;
 
         auto box = new Box(Orientation.Vertical, 3);
         box.setMarginTop(8);
         box.setMarginBottom(10);
-        import pango.types : EllipsizeMode;
+        import gid.pango.types : EllipsizeMode;
 
         auto label = new Label(text);
         label.setHalign(Align.Start);
@@ -297,7 +297,7 @@ private:
         bar.append(label);
         if (line > 0)
         {
-            import gtk.image : Image;
+            import gid.gtk.image : Image;
 
             // small, and always in its place (hidden by its opacity): the
             // line keeps its height whether it shows or not
@@ -415,10 +415,10 @@ private:
     /// not change a size by mistake).
     static void wheelScrollsPanel(Widget w)
     {
-        import gtk.event_controller_scroll : EventControllerScroll;
-        import gtk.scrolled_window : ScrolledWindow;
-        import gtk.types : EventControllerScrollFlags, PropagationPhase, StateFlags;
-        import gdk.types : ScrollUnit;
+        import gid.gtk.event_controller_scroll : EventControllerScroll;
+        import gid.gtk.scrolled_window : ScrolledWindow;
+        import gid.gtk.types : EventControllerScrollFlags, PropagationPhase, StateFlags;
+        import gid.gdk.types : ScrollUnit;
         auto scroll = new EventControllerScroll(EventControllerScrollFlags.Vertical);
         scroll.setPropagationPhase(PropagationPhase.Capture);
         scroll.connectScroll((double dx, double dy, EventControllerScroll sc) {

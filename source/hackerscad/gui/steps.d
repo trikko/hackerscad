@@ -7,13 +7,13 @@ import std.algorithm : any, sort;
 import std.format : format;
 import std.path : absolutePath;
 
-import gtk.box : Box;
-import gtk.button : Button;
-import gtk.label : Label;
-import gtk.list_box : ListBox;
-import gtk.list_box_row : ListBoxRow;
-import gtk.types : Orientation, Align, SelectionMode;
-import pango.types : EllipsizeMode;
+import gid.gtk.box : Box;
+import gid.gtk.button : Button;
+import gid.gtk.label : Label;
+import gid.gtk.list_box : ListBox;
+import gid.gtk.list_box_row : ListBoxRow;
+import gid.gtk.types : Orientation, Align, SelectionMode;
+import gid.pango.types : EllipsizeMode;
 
 import hackerscad.lang.interp : FeatureInfo, FunctionInfo, TraceEntry, callsOf;
 

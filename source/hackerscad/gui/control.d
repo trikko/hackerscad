@@ -11,8 +11,8 @@ import std.socket;
 import std.conv : octal;
 import std.string : indexOf;
 
-import glib.global : idleAdd;
-import glib.types : PRIORITY_DEFAULT;
+import gid.glib.global : idleAdd;
+import gid.glib.types : PRIORITY_DEFAULT;
 
 import hackerscad.tool.guiclient : socketPath, controlDir, controlSocket, windowAlive, normalizeWindowName,
     randomWindowName, removeStaleChannels;

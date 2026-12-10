@@ -12,56 +12,56 @@ import std.algorithm : endsWith;
 import std.math : abs, PI, round;
 import std.algorithm : min, max, canFind, clamp, map;
 
-import adw.application : AdwApplication = Application;
-import adw.application_window : ApplicationWindow;
-import adw.header_bar : HeaderBar;
-import adw.toolbar_view : ToolbarView;
-import adw.window_title : WindowTitle;
-import gtk.toggle_button : ToggleButton;
-import gio.types : ApplicationFlags;
-import gio.simple_action : SimpleAction;
-import gio.file : File;
-static import gio.menu;
-import gio.async_result : AsyncResult;
-import gobject.object : ObjectWrap;
-import glib.global : timeoutAdd;
-import glib.source : Source;
-import glib.types : PRIORITY_DEFAULT;
-import glib.error : ErrorWrap;
-import gtk.box : Box;
-import gtk.button : Button;
-import gtk.label : Label;
-import gtk.widget : Widget;
-import gtk.paned : Paned;
-import gtk.scrolled_window : ScrolledWindow;
-import gtk.text_view : TextView;
-import gtk.text_iter : TextIter;
-import gtk.text_tag : TextTag;
-import gtk.file_dialog : FileDialog;
-import gtk.types : Orientation, Align, WrapMode, Justification;
-import gtksource.view : SourceView = View;
-import gtksource.buffer : SourceBuffer = Buffer;
-import gtksource.language_manager : LanguageManager;
-import gtksource.style_scheme_manager : StyleSchemeManager;
-import pango.types : Underline, EllipsizeMode;
-import adw.view_stack : ViewStack;
-import adw.view_switcher : ViewSwitcher;
-import adw.types : ColorScheme, ViewSwitcherPolicy;
-import adw.style_manager : StyleManager;
-import gtk.menu_button : MenuButton;
-import gtk.overlay : Overlay;
+import gid.adw.application : AdwApplication = Application;
+import gid.adw.application_window : ApplicationWindow;
+import gid.adw.header_bar : HeaderBar;
+import gid.adw.toolbar_view : ToolbarView;
+import gid.adw.window_title : WindowTitle;
+import gid.gtk.toggle_button : ToggleButton;
+import gid.gio.types : ApplicationFlags;
+import gid.gio.simple_action : SimpleAction;
+import gid.gio.file : File;
+static import gid.gio.menu;
+import gid.gio.async_result : AsyncResult;
+import gid.gobject.object : ObjectWrap;
+import gid.glib.global : timeoutAdd;
+import gid.glib.source : Source;
+import gid.glib.types : PRIORITY_DEFAULT;
+import gid.glib.error : ErrorWrap;
+import gid.gtk.box : Box;
+import gid.gtk.button : Button;
+import gid.gtk.label : Label;
+import gid.gtk.widget : Widget;
+import gid.gtk.paned : Paned;
+import gid.gtk.scrolled_window : ScrolledWindow;
+import gid.gtk.text_view : TextView;
+import gid.gtk.text_iter : TextIter;
+import gid.gtk.text_tag : TextTag;
+import gid.gtk.file_dialog : FileDialog;
+import gid.gtk.types : Orientation, Align, WrapMode, Justification;
+import gid.gtksource.view : SourceView = View;
+import gid.gtksource.buffer : SourceBuffer = Buffer;
+import gid.gtksource.language_manager : LanguageManager;
+import gid.gtksource.style_scheme_manager : StyleSchemeManager;
+import gid.pango.types : Underline, EllipsizeMode;
+import gid.adw.view_stack : ViewStack;
+import gid.adw.view_switcher : ViewSwitcher;
+import gid.adw.types : ColorScheme, ViewSwitcherPolicy;
+import gid.adw.style_manager : StyleManager;
+import gid.gtk.menu_button : MenuButton;
+import gid.gtk.overlay : Overlay;
 import hackerscad.gui.editortools : EditorTools;
-import gtk.popover : Popover;
-import gtk.entry : Entry;
-import gtk.drop_down : DropDown;
-import gtk.scale : Scale;
-import gtk.gesture_click : GestureClick;
-import gtk.event_controller_key : EventControllerKey;
-import gtk.event_controller_motion : EventControllerMotion;
-import gdk.types : ModifierType, KEY_Escape, KEY_space, KEY_Return, KEY_KP_Enter, KEY_Control_L, KEY_Control_R,
+import gid.gtk.popover : Popover;
+import gid.gtk.entry : Entry;
+import gid.gtk.drop_down : DropDown;
+import gid.gtk.scale : Scale;
+import gid.gtk.gesture_click : GestureClick;
+import gid.gtk.event_controller_key : EventControllerKey;
+import gid.gtk.event_controller_motion : EventControllerMotion;
+import gid.gdk.types : ModifierType, KEY_Escape, KEY_space, KEY_Return, KEY_KP_Enter, KEY_Control_L, KEY_Control_R,
     KEY_Meta_L, KEY_Meta_R, KEY_a, KEY_A, KEY_x, KEY_X, KEY_Delete, KEY_BackSpace;
 import hackerscad.geom.vec : BBox, Vec3;
-import glib.global : idleAdd;
+import gid.glib.global : idleAdd;
 
 import hackerscad.geom.mesh;
 import hackerscad.kernel.brep : EdgeKind, tangentChain;
@@ -583,7 +583,7 @@ final class MainWindow
     Viewport viewport;
     ParamsPanel params;
     WindowTitle title;
-    import gtk.spinner : Spinner;
+    import gid.gtk.spinner : Spinner;
     Spinner busyIndicator;
     EditorTools editorTools;   /// the editor's find bar and line actions
     Button testsButton;   /// runs the model's unittests (F5)
@@ -627,9 +627,9 @@ final class MainWindow
     /// narrower, so that the window fits
     void addNarrowLayout()
     {
-        import adw.breakpoint : Breakpoint;
-        import adw.breakpoint_condition : BreakpointCondition;
-        import gobject.value : Value;
+        import gid.adw.breakpoint : Breakpoint;
+        import gid.adw.breakpoint_condition : BreakpointCondition;
+        import gid.gobject.value : Value;
         auto narrow = new Breakpoint(BreakpointCondition.parse(format("max-width: %dpx", wideEnough)));
         narrow.addSetter(exportButton, "visible", new Value(false));
         narrow.addSetter(examplesButton, "visible", new Value(false));
@@ -708,8 +708,8 @@ final class MainWindow
         // arrow out) read as download and upload
         // Save, with Save As in its arrow: the main menu alone had it, where it was not looked for
         {
-            import adw.split_button : SplitButton;
-            import gio.menu : Menu;
+            import gid.adw.split_button : SplitButton;
+            import gid.gio.menu : Menu;
             auto saving = new Menu;
             saving.append("Save As…", "win.save-as");
             auto b = new SplitButton;
@@ -756,7 +756,7 @@ final class MainWindow
         windowName = new Button;
         windowName.addCssClass("flat");
         {
-            import gtk.image : Image;
+            import gid.gtk.image : Image;
             auto content = new Box(Orientation.Horizontal, 6);
             content.append(Image.newFromIconName("hcad-agent-symbolic"));
             windowNameLabel = new Label("");
@@ -764,7 +764,7 @@ final class MainWindow
             // window's least width, more than half a 1920-pixel screen, and snapped to half of one on Windows
             // the window overlapped its neighbour (the whole name stays in the tooltip)
             {
-                import pango.types : EllipsizeMode;
+                import gid.pango.types : EllipsizeMode;
                 windowNameLabel.setEllipsize(EllipsizeMode.End);
                 windowNameLabel.setWidthChars(4);
             }
@@ -792,14 +792,14 @@ final class MainWindow
             ~ "2D profiles it makes, or a function's name to see what it returns; " ~ shortcutKey ~ "+click a line does the same", false);
         inspectToggle.connectToggled(() => updateEditorCursor(false));
         buildAnnotate();
-        import gtk.icon_theme : IconTheme;
-        import gdk.display : Display;
+        import gid.gtk.icon_theme : IconTheme;
+        import gid.gdk.display : Display;
         IconTheme.getForDisplay(Display.getDefault()).addSearchPath(dataDir("icons"));
         version (Windows)
         {
             // laid out by fontconfig (see hcadFonts), in the font that comes with the package
             import std.process : environment;
-            import gtk.settings : Settings;
+            import gid.gtk.settings : Settings;
             if (environment.get("PANGOCAIRO_BACKEND") == "fc")
                 Settings.getDefault().gtkFontName = "Adwaita Sans 11";
         }
@@ -808,18 +808,18 @@ final class MainWindow
             // laid out by fontconfig (see the bundle's launcher), the system
             // font is asked for by a name only CoreText knows: name a Mac font
             import std.process : environment;
-            import gtk.settings : Settings;
+            import gid.gtk.settings : Settings;
             if (environment.get("PANGOCAIRO_BACKEND") == "fc")
                 Settings.getDefault().gtkFontName = "Helvetica Neue 13";
         }
         {
             // the logo, for the taskbar and the window switcher
-            import gtk.window : Window;
+            import gid.gtk.window : Window;
             Window.setDefaultIconName("it.andreafontana.hackerscad.gui");
         }
         {
-            import gtk.css_provider : CssProvider;
-            import gtk.style_context : StyleContext;
+            import gid.gtk.css_provider : CssProvider;
+            import gid.gtk.style_context : StyleContext;
             auto css = new CssProvider;
             css.loadFromString("button.hcad-dimension { padding: 1px 5px; min-height: 0; min-width: 0; font-size: 0.85em;"
                 ~ " border-radius: 4px; }"
@@ -927,7 +927,7 @@ final class MainWindow
         views.addCssClass("linked");
         views.append(textButton("Fit", "Frame the model (F6)", () => viewport.fit()));
         {
-            import gio.menu : Menu;
+            import gid.gio.menu : Menu;
             auto presets = new Menu;
             presets.append("Iso", "win.view-iso");
             presets.append("Top", "win.view-top");
@@ -1001,7 +1001,7 @@ final class MainWindow
         if (auto lang = lm.getLanguage("hcad"))
             buffer.setLanguage(lang);
         // errors: red squiggle under the code, a tinted line and an icon in the gutter
-        import gdk.rgba : RGBA;
+        import gid.gdk.rgba : RGBA;
         void problemTags(string name, RGBA colour, string lineColour)
         {
             auto t = new TextTag(name);
@@ -1024,7 +1024,7 @@ final class MainWindow
         editor.setShowLineNumbers(true);
         editor.setShowLineMarks(true);
         {
-            import gtksource.mark_attributes : MarkAttributes;
+            import gid.gtksource.mark_attributes : MarkAttributes;
             auto ea = new MarkAttributes;
             ea.setIconName("hcad-error-symbolic");
             editor.setMarkAttributes("error", ea, 2);
@@ -1231,7 +1231,7 @@ final class MainWindow
         // what floats over the view stays inside it: a long message or bar is
         // cut, never drawn over the parameters and the steps
         {
-            import gtk.types : Overflow;
+            import gid.gtk.types : Overflow;
             overlay.setOverflow(Overflow.Hidden);
         }
         // no usable OpenGL, and the application knows what to do: say it
@@ -1441,8 +1441,8 @@ final class MainWindow
         action(app, "new", ["<Primary>n"], &newFile);
         action(app, "new-window", ["<Primary><Shift>n"], &newWindow);
         {
-            import glib.variant : Variant;
-            import glib.variant_type : VariantType;
+            import gid.glib.variant : Variant;
+            import gid.glib.variant_type : VariantType;
             auto a = new SimpleAction("open-recent", new VariantType("s"));
             a.connectActivate((Variant v, SimpleAction self) { openRecent(v.getString()); });
             window.addAction(a);
@@ -1566,7 +1566,7 @@ final class MainWindow
                     inspectCursor();   // dragged over several lines
                 else
                 {
-                    import gtk.types : TextWindowType;
+                    import gid.gtk.types : TextWindowType;
                     int bx, by;
                     editor.windowToBufferCoords(TextWindowType.Widget, cast(int) x, cast(int) y, bx, by);
                     TextIter it;
@@ -1612,8 +1612,8 @@ final class MainWindow
                 // but in a text field, which has its own: Ctrl+Z and Ctrl+Shift+Z, Ctrl+Y too, Cmd on macOS (the
                 // editor's own are GTK's, with Ctrl)
                 {
-                    import gdk.types : KEY_z, KEY_Z, KEY_y, KEY_Y;
-                    import gtk.editable : Editable;
+                    import gid.gdk.types : KEY_z, KEY_Z, KEY_y, KEY_Y;
+                    import gid.gtk.editable : Editable;
                     import hackerscad.gui.editortools : primaryMask;
                     immutable primary = (state & primaryMask) != 0, shift = (state & ModifierType.ShiftMask) != 0;
                     immutable z = key == KEY_z || key == KEY_Z;
@@ -1659,13 +1659,13 @@ final class MainWindow
             window.addController(windowKeys);
             // a file dropped on the window (the editor too): asked before it is opened
             {
-                import gtk.drop_target : DropTarget;
-                import gdk.file_list : FileList;
-                import gdk.types : DragAction;
-                import gtk.types : PropagationPhase;
+                import gid.gtk.drop_target : DropTarget;
+                import gid.gdk.file_list : FileList;
+                import gid.gdk.types : DragAction;
+                import gid.gtk.types : PropagationPhase;
                 auto drop = new DropTarget(FileList._getGType(), DragAction.Copy);
                 drop.setPropagationPhase(PropagationPhase.Capture);
-                drop.connectDrop((imported!"gobject.value".Value v, double x, double y) {
+                drop.connectDrop((imported!"gid.gobject.value".Value v, double x, double y) {
                     auto list = v.get!FileList();
                     if (list is null)
                         return false;
@@ -1823,7 +1823,7 @@ private:
 
     static Widget separator()
     {
-        import gtk.separator : Separator;
+        import gid.gtk.separator : Separator;
         return new Separator(Orientation.Vertical);
     }
 
@@ -1845,10 +1845,10 @@ private:
     version (Windows)
     bool onHeaderSpace(Widget header, double x, double y)
     {
-        import gtk.button : Button;
-        import gtk.editable : Editable;
-        import gtk.menu_button : MenuButton;
-        import gtk.types : PickFlags;
+        import gid.gtk.button : Button;
+        import gid.gtk.editable : Editable;
+        import gid.gtk.menu_button : MenuButton;
+        import gid.gtk.types : PickFlags;
         double dx, dy;
         window.getSurfaceTransform(dx, dy);
         for (auto w = window.pick(x - dx, y - dy, PickFlags.Default); w !is null; w = w.getParent())
@@ -1894,15 +1894,15 @@ private:
     /// The menu at the right of the header bar: files, help, about.
     Widget mainMenu()
     {
-        import gio.menu : Menu;
+        import gid.gio.menu : Menu;
         auto files = new Menu;
         files.append("New", "win.new");
         files.append("New Window", "win.new-window");
         files.append("Open…", "win.open");
         if (recentMenu is null)
         {
-            import gtk.recent_manager : RecentManager;
-            recentMenu = new gio.menu.Menu;
+            import gid.gtk.recent_manager : RecentManager;
+            recentMenu = new gid.gio.menu.Menu;
             fillRecent();
             // another window, or another program, used a file: the list follows
             RecentManager.getDefault().connectChanged(() => fillRecent());
@@ -1977,8 +1977,8 @@ private:
     /// next runs; every window's menu shows the choice.
     void themeAction()
     {
-        import glib.variant : Variant;
-        import glib.variant_type : VariantType;
+        import gid.glib.variant : Variant;
+        import gid.glib.variant_type : VariantType;
         import hackerscad.gui.settings : setSetting, setting;
         auto a = SimpleAction.newStateful("theme", new VariantType("s"), Variant.newString(setting("theme", "system")));
         a.connectChangeState((Variant value, SimpleAction self) {
@@ -2015,9 +2015,9 @@ private:
             }
         viewport.setDark(dark);
         // the completion's kind labels: lighter text on a dark popup
-        import gtk.css_provider : CssProvider;
-        import gtk.style_context : StyleContext;
-        import gdk.display : Display;
+        import gid.gtk.css_provider : CssProvider;
+        import gid.gtk.style_context : StyleContext;
+        import gid.gdk.display : Display;
         if (darkCss is null)
         {
             darkCss = new CssProvider;
@@ -2033,7 +2033,7 @@ private:
             StyleContext.removeProviderForDisplay(Display.getDefault(), darkCss);
     }
 
-    static imported!"gtk.css_provider".CssProvider darkCss;
+    static imported!"gid.gtk.css_provider".CssProvider darkCss;
 
     void showCheatsheet()
     {
@@ -2050,7 +2050,7 @@ private:
 
     void openUri(string uri)
     {
-        import gtk.uri_launcher : UriLauncher;
+        import gid.gtk.uri_launcher : UriLauncher;
         new UriLauncher(uri).launch(window, null, null);
     }
 
@@ -2103,8 +2103,8 @@ private:
     /// The save dialog for a drawing as "pdf", "svg" or "dxf".
     void exportDrawing(string ext, string name = null)
     {
-        import gtk.file_filter : FileFilter;
-        import gio.list_store : ListStore;
+        import gid.gtk.file_filter : FileFilter;
+        import gid.gio.list_store : ListStore;
         try
             drawingSheet(name);
         catch (Exception e)
@@ -2551,12 +2551,12 @@ private:
     /// Renders the whole window, 3D view included, to a PNG file.
     /// Returns false when nothing could be captured (e.g. the screen is
     /// locked and the compositor does not draw windows).
-    bool screenshot(string file, imported!"gtk.window".Window other = null)
+    bool screenshot(string file, imported!"gid.gtk.window".Window other = null)
     {
-        import gtk.widget_paintable : WidgetPaintable;
-        import gtk.snapshot : Snapshot;
+        import gid.gtk.widget_paintable : WidgetPaintable;
+        import gid.gtk.snapshot : Snapshot;
 
-        imported!"gtk.window".Window w = other !is null ? other : window;
+        imported!"gid.gtk.window".Window w = other !is null ? other : window;
         auto paintable = new WidgetPaintable(w);
         auto snap = new Snapshot;
         paintable.snapshot(snap, w.getWidth(), w.getHeight());
@@ -2585,18 +2585,18 @@ private:
     }
 
     ShownProblem[] shownProblems;
-    imported!"gtk.popover".Popover problemsPopover;   /// showLineProblems', while open
+    imported!"gid.gtk.popover".Popover problemsPopover;   /// showLineProblems', while open
 
     /// The problems of `line` (0-based) in a popover by its icon in the
     /// gutter: what each is, its message and the fix it suggests.
     void showLineProblems(int line)
     {
-        import gtk.image : Image;
-        import gtk.popover : Popover;
-        import gtk.separator : Separator;
-        import gtk.types : PositionType, TextWindowType;
-        import gdk.rectangle : Rectangle;
-        import gobject.value : Value;
+        import gid.gtk.image : Image;
+        import gid.gtk.popover : Popover;
+        import gid.gtk.separator : Separator;
+        import gid.gtk.types : PositionType, TextWindowType;
+        import gid.gdk.rectangle : Rectangle;
+        import gid.gobject.value : Value;
         import std.uni : toUpper;
         Diagnostic[] here;
         foreach (p; shownProblems)
@@ -2809,14 +2809,14 @@ private:
         import std.process : environment;
         import std.system : os;
         import std.conv : to;
-        import gdk.display : Display;
-        import gdk.rectangle : Rectangle;
-        import gtk.settings : Settings;
+        import gid.gdk.display : Display;
+        import gid.gdk.rectangle : Rectangle;
+        import gid.gtk.settings : Settings;
         string[] r = [format("%s %s", appName, appVersion), "system: " ~ systemText(),
-            format("GTK %s.%s.%s, libadwaita %s.%s.%s", imported!"gtk.global".getMajorVersion(),
-                imported!"gtk.global".getMinorVersion(), imported!"gtk.global".getMicroVersion(),
-                imported!"adw.global".getMajorVersion(), imported!"adw.global".getMinorVersion(),
-                imported!"adw.global".getMicroVersion())];
+            format("GTK %s.%s.%s, libadwaita %s.%s.%s", imported!"gid.gtk.global".getMajorVersion(),
+                imported!"gid.gtk.global".getMinorVersion(), imported!"gid.gtk.global".getMicroVersion(),
+                imported!"gid.adw.global".getMajorVersion(), imported!"gid.adw.global".getMinorVersion(),
+                imported!"gid.adw.global".getMicroVersion())];
         auto display = Display.getDefault();
         string screen = "display: " ~ typeOf(display);
         if (auto surface = window.getSurface())
@@ -2896,10 +2896,10 @@ private:
     }
 
     /// The GObject type of `o`: which display, which renderer.
-    static string typeOf(imported!"gobject.object".ObjectWrap o)
+    static string typeOf(imported!"gid.gobject.object".ObjectWrap o)
     {
-        import gobject.c.functions : g_type_name_from_instance;
-        import gobject.c.types : GTypeInstance;
+        import gid.gobject.c.functions : g_type_name_from_instance;
+        import gid.gobject.c.types : GTypeInstance;
         import std.string : fromStringz;
         return g_type_name_from_instance(cast(GTypeInstance*) o._cPtr).fromStringz.idup;
     }
@@ -3101,7 +3101,7 @@ private:
     /// size, its name dimmed, and a hint under them; wrapped, never cut.
     void infoCard(string title, string[2][] rows, string hint = null)
     {
-        import glib.global : markupEscapeText;
+        import gid.glib.global : markupEscapeText;
         string esc(string t) => markupEscapeText(t);
         string m = "<b>" ~ esc(title) ~ "</b>";
         foreach (r; rows)
@@ -4181,7 +4181,7 @@ private:
     /// there is one ("Clicked face" for Split…, "Selected face" else).
     void refreshPlaneChoices()
     {
-        import gtk.string_list : StringList;
+        import gid.gtk.string_list : StringList;
         Vec3 p, n;
         immutable face = facePlane(p, n);
         auto items = ["XY plane", "XZ plane", "YZ plane"];
@@ -4486,7 +4486,7 @@ private:
     static string startName;   /// the first window's name (--name=NAME), if free
     static string startText;   /// the first window's code, in a model of no file (--copy=FILE)
     Paned mainPaned;        /// the code on the left, the rest on the right
-    import gtk.check_button : CheckButton;
+    import gid.gtk.check_button : CheckButton;
     CheckButton[Shading] shadingChoice;
     CheckButton perspectiveChoice, orthographicChoice, antialiasChoice, smoothTurnChoice, printabilityChoice;
     CheckButton[4] shineChoice;   /// none, normal, high, zebra
@@ -4501,7 +4501,7 @@ private:
 
 
     Box printLimits;
-    import gtk.spin_button : SpinButton;
+    import gid.gtk.spin_button : SpinButton;
     SpinButton overhangSpin, wallSpin;
 
     /// What the printability style finds, per part shown.
@@ -4581,7 +4581,7 @@ private:
         style(Shading.edges, "Shaded with edges", "Surfaces with their edges outlined");
         style(Shading.shaded, "Shaded", "Surfaces only, without edges");
         style(Shading.wireframe, "Wireframe", "Edges only, the hidden ones faint");
-        import gtk.separator : Separator;
+        import gid.gtk.separator : Separator;
         box.append(new Separator(Orientation.Horizontal));
         heading("Check");
         // over any style: marks, not a way of drawing
@@ -4603,7 +4603,7 @@ private:
         box.append(printabilityChoice);
         {
             // the limits: the steepest overhang from a wall, the thinnest wall
-            import gtk.spin_button : SpinButton;
+            import gid.gtk.spin_button : SpinButton;
             printLimits = new Box(Orientation.Horizontal, 6);
             printLimits.setMarginStart(28);
             overhangSpin = SpinButton.newWithRange(0, 89, 5);
@@ -4731,7 +4731,7 @@ private:
         box.append(all);
         // the ground grid and the axes, kept between runs
         {
-            import gtk.separator : Separator;
+            import gid.gtk.separator : Separator;
             import hackerscad.gui.settings : setSetting, setting;
             box.append(new Separator(Orientation.Horizontal));
             gridChoice = new CheckButton;
@@ -4781,7 +4781,7 @@ private:
 
     void buildModeBar()
     {
-        import gtk.image : Image;
+        import gid.gtk.image : Image;
 
         modeBar = new Box(Orientation.Horizontal, 8);
         modeBar.addCssClass("hcad-modebar");
@@ -6087,8 +6087,8 @@ private:
         }
         if (computed.length == 0)
             return write(false);
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
         auto d = new AlertDialog("Replace code with numbers?", format("In the code, %-(%s, %) %s worked out from "
             ~ "other values. Written as numbers, %s no longer follow%s them.", computed.map!(n => paramLabel(n)),
             computed.length > 1 ? "are" : "is", computed.length > 1 ? "they" : "it", computed.length > 1 ? "" : "s"));
@@ -6140,9 +6140,9 @@ private:
                 info("every parameter has its default: change some to make a preset of them");
                 return;
             }
-            import adw.alert_dialog : AlertDialog;
-            import adw.types : ResponseAppearance;
-            import gtk.entry : Entry;
+            import gid.adw.alert_dialog : AlertDialog;
+            import gid.adw.types : ResponseAppearance;
+            import gid.gtk.entry : Entry;
             import std.algorithm : sort;
             auto d = new AlertDialog("Save as preset", format("The values that differ from the defaults (%-(%s, %)) "
                 ~ "are written into the code under this name; the Preset list offers it.",
@@ -6804,7 +6804,7 @@ private:
 
     void copy(string text)
     {
-        import gobject.value : Value;
+        import gid.gobject.value : Value;
         window.getClipboard().set(new Value(text));
         info("copied: " ~ text);
         lastCopied = text;
@@ -7081,7 +7081,7 @@ private:
         // edited in place: the label becomes a field of the same size and
         // look, where it is; Enter writes the value, Esc or a click elsewhere
         // leaves it as it was
-        import gtk.event_controller_focus : EventControllerFocus;
+        import gid.gtk.event_controller_focus : EventControllerFocus;
         auto entry = new Entry;
         entry.addCssClass("hcad-dimension-entry");
         entry.setText(current);
@@ -7171,7 +7171,7 @@ private:
         d.setInitialName(baseName(path));
         if (fileless)
         {
-            import gio.file : File;
+            import gid.gio.file : File;
             d.setInitialFolder(File.newForPath(saveFolder()));
         }
         d.save(window, null, (ObjectWrap src, AsyncResult res) {
@@ -7215,8 +7215,8 @@ private:
         immutable inApp = folder == app || folder.startsWith(app ~ dirSeparator);
         if (!inApp && exists(folder) && writable(folder))
             return folder;
-        import glib.global : getUserSpecialDir;
-        import glib.types : UserDirectory;
+        import gid.glib.global : getUserSpecialDir;
+        import gid.glib.types : UserDirectory;
         auto docs = getUserSpecialDir(UserDirectory.DirectoryDocuments);
         if (docs.length && exists(docs))
             return docs;
@@ -7233,8 +7233,8 @@ private:
     {
         if (params.overrides.length && !paramsDone)
         {
-            import adw.alert_dialog : AlertDialog;
-            import adw.types : ResponseAppearance;
+            import gid.adw.alert_dialog : AlertDialog;
+            import gid.adw.types : ResponseAppearance;
             import std.algorithm : sort;
             import std.array : array;
             auto names = params.overrides.keys.sort.map!(n => paramLabel(n)).array();
@@ -7260,8 +7260,8 @@ private:
         }
         if (!modified)
             return then();
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
         auto d = new AlertDialog(format("Save changes to “%s”?", baseName(path)),
             "If you don't save, your changes will be lost.");
         d.addResponse("cancel", "_Cancel");
@@ -7314,8 +7314,8 @@ private:
             note("reloaded " ~ baseName(path) ~ ": the file changed on disk");
             return;
         }
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
         diskPrompt = true;
         auto d = new AlertDialog("The file changed on disk",
             format("“%s” was modified by another program, and you have unsaved changes here.", baseName(path)));
@@ -7369,8 +7369,8 @@ private:
 
     void chooseFile()
     {
-        import gtk.file_filter : FileFilter;
-        import gio.list_store : ListStore;
+        import gid.gtk.file_filter : FileFilter;
+        import gid.gio.list_store : ListStore;
 
         auto d = new FileDialog;
         d.setTitle("Open a hackerscad model");
@@ -7448,8 +7448,8 @@ private:
 
     void refuseFile(string file, string why)
     {
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
         import std.uni : toLower;
 
         immutable canLoad = importable.canFind(extension(file).toLower);
@@ -7478,8 +7478,8 @@ private:
     /// user says so (and has saved or given up the changes not saved); anything else, why not.
     void askOpenDropped(string file, size_t count)
     {
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
         import std.uni : toLower;
 
         immutable ext = extension(file).toLower;
@@ -7585,13 +7585,13 @@ private:
 
     // ---- the models opened lately
 
-    gio.menu.Menu recentMenu;   /// Open Recent: filled from the system's list, again when it changes
+    gid.gio.menu.Menu recentMenu;   /// Open Recent: filled from the system's list, again when it changes
 
     /// `file` among the documents used lately, in the list GTK keeps for the desktop (recently-used.xbel):
     /// docks and launchers show it by the program's icon, and Open Recent here.
     static void remember(string file)
     {
-        import gtk.recent_manager : RecentManager;
+        import gid.gtk.recent_manager : RecentManager;
         import std.path : absolutePath;
         try
             RecentManager.getDefault().addItem(File.newForPath(absolutePath(file)).getUri());
@@ -7604,7 +7604,7 @@ private:
     /// (opened or saved here, or chosen in the file dialog).
     static string[] recentModels(size_t most = 10)
     {
-        import gtk.recent_manager : RecentManager;
+        import gid.gtk.recent_manager : RecentManager;
         import std.algorithm : sort;
         import std.typecons : Tuple;
         Tuple!(long, string)[] found;
@@ -7629,15 +7629,15 @@ private:
     /// Open Recent's entries: the models, each with its folder (home as ~), and Clear.
     void fillRecent()
     {
-        import gio.menu_item : MenuItem;
-        import glib.variant : Variant;
+        import gid.gio.menu_item : MenuItem;
+        import gid.glib.variant : Variant;
         import std.path : expandTilde;
         static import std.algorithm;
         if (recentMenu is null)
             return;
         recentMenu.removeAll();
         auto models = recentModels();
-        auto files = new gio.menu.Menu;
+        auto files = new gid.gio.menu.Menu;
         immutable home = expandTilde("~");
         foreach (f; models)
         {
@@ -7649,7 +7649,7 @@ private:
             files.appendItem(item);
         }
         recentMenu.appendSection(null, files);
-        auto clear = new gio.menu.Menu;
+        auto clear = new gid.gio.menu.Menu;
         clear.append(models.length ? "Clear the List" : "No Models Opened Yet", models.length ? "win.clear-recent" : "win.none");
         recentMenu.appendSection(null, clear);
     }
@@ -7657,7 +7657,7 @@ private:
     /// Takes the models out of the list of recent documents (other files stay).
     void clearRecent()
     {
-        import gtk.recent_manager : RecentManager;
+        import gid.gtk.recent_manager : RecentManager;
         auto m = RecentManager.getDefault();
         foreach (info; m.getItems())
             if (info.getUri().endsWith(".hcad"))
@@ -8193,7 +8193,7 @@ private:
         action(app, "export-drawing-" ~ ext, [], () => exportDrawing(ext));
     }
 
-    import gio.menu : GMenu = Menu;
+    import gid.gio.menu : GMenu = Menu;
     GMenu exportModel()
     {
         auto m = new GMenu;
@@ -8238,8 +8238,8 @@ private:
 
     void exportQualityAction()
     {
-        import glib.variant : Variant;
-        import glib.variant_type : VariantType;
+        import gid.glib.variant : Variant;
+        import gid.glib.variant_type : VariantType;
         import hackerscad.gui.settings : setting;
         import hackerscad.tool.exporter : qualityTolerance;
         try
@@ -8270,7 +8270,7 @@ private:
     /// Sets the mesh quality of exports: a name or mm (else throws); kept, and the menu shows it.
     void setExportQuality(string quality)
     {
-        import glib.variant : Variant;
+        import gid.glib.variant : Variant;
         import hackerscad.gui.settings : setSetting;
         import hackerscad.tool.exporter : qualityTolerance;
         exportTolerance = qualityTolerance(quality);
@@ -8282,9 +8282,9 @@ private:
     /// Mesh quality › Custom…: the distance in mm, asked.
     void customQuality()
     {
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
-        import gtk.spin_button : SpinButton;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
+        import gid.gtk.spin_button : SpinButton;
         auto d = new AlertDialog("Custom mesh quality",
             "The largest distance, in mm, between a curved surface and the flat triangles that stand for it in "
             ~ "STL and 3MF files: smaller is smoother, and makes larger files. Draft is 0.1 mm, normal 0.02 mm, "
@@ -8375,7 +8375,7 @@ private:
     /// `oneObject`: a 3MF of one object made of the parts.
     void exportFile(string ext, string part = null, bool oneObject = false)
     {
-        import gtk.file_filter : FileFilter;
+        import gid.gtk.file_filter : FileFilter;
         import std.algorithm : count, find;
         if (last.parts.length == 0)
             return;
@@ -8391,7 +8391,7 @@ private:
         d.setTitle("Export " ~ (part ? part ~ " as " : "") ~ format.label
             ~ (fileExt == "zip" ? ": a zip with one STL per part" : ""));
         // every format in the dialog's list, the chosen one selected
-        import gio.list_store : ListStore;
+        import gid.gio.list_store : ListStore;
         auto filters = new ListStore(FileFilter._getGType());
         void addFilter(string label, string what, string fext)
         {

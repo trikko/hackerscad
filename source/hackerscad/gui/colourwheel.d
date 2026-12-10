@@ -8,16 +8,16 @@ module hackerscad.gui.colourwheel;
 import std.format : format;
 import std.math : PI, atan2, cos, sin, sqrt;
 
-import cairo.context : Context;
-import gtk.box : Box;
-import gtk.button : Button;
-import gtk.drawing_area : DrawingArea;
-import gtk.gesture_drag : GestureDrag;
-import gtk.label : Label;
-import gtk.scale : Scale;
-import gtk.types : Orientation;
-import gtk.widget : Widget;
-import gtk.window : Window;
+import gid.cairo.context : Context;
+import gid.gtk.box : Box;
+import gid.gtk.button : Button;
+import gid.gtk.drawing_area : DrawingArea;
+import gid.gtk.gesture_drag : GestureDrag;
+import gid.gtk.label : Label;
+import gid.gtk.scale : Scale;
+import gid.gtk.types : Orientation;
+import gid.gtk.widget : Widget;
+import gid.gtk.window : Window;
 
 import hackerscad.geom.color : colourOklch, oklchColour;
 

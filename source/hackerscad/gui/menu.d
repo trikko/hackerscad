@@ -4,17 +4,17 @@
 /// click reaches its entry.
 module hackerscad.gui.menu;
 
-import gtk.box : Box;
-import gtk.button : Button;
-import gtk.label : Label;
-import gtk.popover : Popover;
-import gtk.separator : Separator;
-import gtk.stack : Stack;
-import gtk.widget : Widget;
-import gtk.types : Orientation, PositionType, StackTransitionType;
-import gdk.rectangle : Rectangle;
-import glib.global : idleAdd;
-import glib.types : PRIORITY_DEFAULT;
+import gid.gtk.box : Box;
+import gid.gtk.button : Button;
+import gid.gtk.label : Label;
+import gid.gtk.popover : Popover;
+import gid.gtk.separator : Separator;
+import gid.gtk.stack : Stack;
+import gid.gtk.widget : Widget;
+import gid.gtk.types : Orientation, PositionType, StackTransitionType;
+import gid.gdk.rectangle : Rectangle;
+import gid.glib.global : idleAdd;
+import gid.glib.types : PRIORITY_DEFAULT;
 
 struct MenuEntry
 {
@@ -254,9 +254,9 @@ private final class Menu
 /// A round sample of colour `rgb` ("#RRGGBB"), outlined so that white shows.
 private Widget swatchDot(string rgb)
 {
-    import gdk.display : Display;
-    import gtk.css_provider : CssProvider;
-    import gtk.style_context : StyleContext;
+    import gid.gdk.display : Display;
+    import gid.gtk.css_provider : CssProvider;
+    import gid.gtk.style_context : StyleContext;
     import std.string : toLower;
     immutable cls = "hcad-swatch-" ~ rgb[1 .. $].toLower;
     // one rule per colour, added the first time it is shown
@@ -271,20 +271,20 @@ private Widget swatchDot(string rgb)
     auto dot = new Box(Orientation.Horizontal, 0);
     dot.addCssClass("hcad-swatch");
     dot.addCssClass(cls);
-    dot.setValign(imported!"gtk.types".Align.Center);
+    dot.setValign(imported!"gid.gtk.types".Align.Center);
     return dot;
 }
 
 /// Draws popover `p`, when open, over a snapshot of `window` at the place
 /// GTK put it: popovers are surfaces of their own, missing from a
 /// screenshot of the window.
-void snapshotPopover(imported!"gtk.snapshot".Snapshot snap, Widget window, Popover p)
+void snapshotPopover(imported!"gid.gtk.snapshot".Snapshot snap, Widget window, Popover p)
 {
-    import gdk.c.functions : gdk_popup_get_position_x, gdk_popup_get_position_y;
-    import gdk.c.types : GdkPopup;
-    import graphene.point : Point;
-    import gtk.native : Native;
-    import gtk.widget_paintable : WidgetPaintable;
+    import gid.gdk.c.functions : gdk_popup_get_position_x, gdk_popup_get_position_y;
+    import gid.gdk.c.types : GdkPopup;
+    import gid.graphene.point : Point;
+    import gid.gtk.native : Native;
+    import gid.gtk.widget_paintable : WidgetPaintable;
     auto top = cast(Native) window;
     if (top is null || p is null || !p.getVisible() || p.getWidth() <= 0 || p.getSurface() is null)
         return;

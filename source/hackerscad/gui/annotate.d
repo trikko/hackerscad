@@ -16,9 +16,9 @@ module hackerscad.gui.annotate;
 
 mixin template Annotate()
 {
-    import cairo.context : Context;
-    import cairo.types : Format, LineCap, LineJoin, FontSlant, FontWeight, TextExtents;
-    import gtk.drawing_area : DrawingArea;
+    import gid.cairo.context : Context;
+    import gid.cairo.types : Format, LineCap, LineJoin, FontSlant, FontWeight, TextExtents;
+    import gid.gtk.drawing_area : DrawingArea;
     import hackerscad.tool.annotations : AnnotationSet, Annotation, P, Under, Near, keyPoints, distanceTo, moveBy,
         lightColour, palette, colourNames, defaultColour, crossPixels;
     import core.time : msecs;
@@ -57,8 +57,8 @@ mixin template Annotate()
     /// annotated, and the layer the marks are drawn on.
     void buildAnnotate()
     {
-        import gtk.image : Image;
-        import gtk.gesture_drag : GestureDrag;
+        import gid.gtk.image : Image;
+        import gid.gtk.gesture_drag : GestureDrag;
         annotateToggle = toggle("hcad-annotate-symbolic", "Annotate (A): mark points, arrows and sizes on the model "
             ~ "to show them, or to tell an agent where", false);
         annotateToggle.addCssClass("flat");
@@ -121,7 +121,7 @@ mixin template Annotate()
         row.append(tools);
         // the colour: a swatch, a menu of the others
         {
-            import gtk.popover : Popover;
+            import gid.gtk.popover : Popover;
             colourButton = new MenuButton;
             colourButton.addCssClass("flat");
             colourButton.setTooltipText("The colour of the next mark (and of the one selected)");
@@ -229,8 +229,8 @@ mixin template Annotate()
     /// screenshot does then, and the marks drawn on it.
     ubyte[] annotatedPng()
     {
-        import gtk.widget_paintable : WidgetPaintable;
-        import gtk.snapshot : Snapshot;
+        import gid.gtk.widget_paintable : WidgetPaintable;
+        import gid.gtk.snapshot : Snapshot;
         immutable w = viewport.area.getWidth(), h = viewport.area.getHeight();
         if (w > 0 && h > 0)
         {
@@ -241,7 +241,7 @@ mixin template Annotate()
             if (auto node = snap.toNode())
                 return window.getRenderer().renderTexture(node, null).saveToPngBytes().getData().dup;
         }
-        import cairo.global : imageSurfaceCreateFromPng, create;
+        import gid.cairo.global : imageSurfaceCreateFromPng, create;
         import hackerscad.render.png : encodePng;
         import std.file : read, remove, tempDir, write;
         import std.path : buildPath;
@@ -304,8 +304,8 @@ mixin template Annotate()
     /// the clipboard, as PNG; whether it could be had.
     bool copyAnnotated()
     {
-        import gdk.content_provider : ContentProvider;
-        import glib.bytes : Bytes;
+        import gid.gdk.content_provider : ContentProvider;
+        import gid.glib.bytes : Bytes;
         auto picture = annotatedPng();
         if (picture is null)
             return false;
@@ -1072,7 +1072,7 @@ mixin template Annotate()
     /// mark's label: Enter or a click elsewhere keeps it, Esc does not.
     void editNoteText(uint id, double x, double y)
     {
-        import gtk.event_controller_focus : EventControllerFocus;
+        import gid.gtk.event_controller_focus : EventControllerFocus;
         if (noteEntry !is null)
             overlay.removeOverlay(noteEntry);
         auto n = id ? notes.find(id) : null;

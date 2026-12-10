@@ -1889,7 +1889,7 @@ mixin template ControlMethods()
                         return reply(JValue.init, "the model has no @drawing: add a function marked @drawing returning drawing(…)");
                     showDrawing(arg("drawing"));
                 }
-                imported!"gtk.window".Window other = arg("target") == "cheatsheet" ? cheatsheet.widget
+                imported!"gid.gtk.window".Window other = arg("target") == "cheatsheet" ? cheatsheet.widget
                     : arg("target") == "colour" ? colourWheel.win : arg("target") == "about" ? aboutDialog.window
                     : arg("target") == "ai" ? aiWin.window
                     : arg("target") == "drawing" ? drawingWin.window : null;

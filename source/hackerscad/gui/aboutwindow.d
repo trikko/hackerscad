@@ -9,21 +9,21 @@ module hackerscad.gui.aboutwindow;
 import std.array : join;
 import std.format : format;
 
-import adw.action_row : ActionRow;
-import adw.header_bar : HeaderBar;
-import adw.navigation_page : NavigationPage;
-import adw.navigation_view : NavigationView;
-import adw.toolbar_view : ToolbarView;
-import adw.window : AdwWindow = Window;
-import gobject.value : Value;
-import gtk.box : Box;
-import gtk.image : Image;
-import gtk.label : Label;
-import gtk.list_box : ListBox;
-import gtk.scrolled_window : ScrolledWindow;
-import gtk.types : Align, Orientation, PolicyType, SelectionMode;
-import gtk.widget : Widget;
-import gtk.window : Window;
+import gid.adw.action_row : ActionRow;
+import gid.adw.header_bar : HeaderBar;
+import gid.adw.navigation_page : NavigationPage;
+import gid.adw.navigation_view : NavigationView;
+import gid.adw.toolbar_view : ToolbarView;
+import gid.adw.window : AdwWindow = Window;
+import gid.gobject.value : Value;
+import gid.gtk.box : Box;
+import gid.gtk.image : Image;
+import gid.gtk.label : Label;
+import gid.gtk.list_box : ListBox;
+import gid.gtk.scrolled_window : ScrolledWindow;
+import gid.gtk.types : Align, Orientation, PolicyType, SelectionMode;
+import gid.gtk.widget : Widget;
+import gid.gtk.window : Window;
 
 import hackerscad.about;
 
@@ -175,11 +175,11 @@ private:
     /// portal on Linux); `failed` gets the reason when it cannot
     public static void openFolder(Window parent, string dir, void delegate(string why) failed)
     {
-        import gio.async_result : AsyncResult;
-        import gio.file : File;
-        import glib.error : ErrorWrap;
-        import gobject.object : ObjectWrap;
-        import gtk.file_launcher : FileLauncher;
+        import gid.gio.async_result : AsyncResult;
+        import gid.gio.file : File;
+        import gid.glib.error : ErrorWrap;
+        import gid.gobject.object : ObjectWrap;
+        import gid.gtk.file_launcher : FileLauncher;
         auto launcher = new FileLauncher(File.newForPath(dir));
         launcher.launch(parent, null, (ObjectWrap source, AsyncResult result) {
             try

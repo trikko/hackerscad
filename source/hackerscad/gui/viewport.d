@@ -11,15 +11,15 @@ import std.string : toStringz;
 
 import bindbc.opengl;
 
-import gtk.glarea : GLArea;
-import gtk.drawing_area : DrawingArea;
-import gtk.gesture_drag : GestureDrag;
-import gtk.event_controller_scroll : EventControllerScroll;
-import gtk.event_controller_motion : EventControllerMotion;
-import gtk.types : EventControllerScrollFlags;
-import gdk.glcontext : GLContext;
-import gdk.types : ModifierType;
-import cairo.context : Context;
+import gid.gtk.glarea : GLArea;
+import gid.gtk.drawing_area : DrawingArea;
+import gid.gtk.gesture_drag : GestureDrag;
+import gid.gtk.event_controller_scroll : EventControllerScroll;
+import gid.gtk.event_controller_motion : EventControllerMotion;
+import gid.gtk.types : EventControllerScrollFlags;
+import gid.gdk.glcontext : GLContext;
+import gid.gdk.types : ModifierType;
+import gid.cairo.context : Context;
 
 import hackerscad.geom.vec;
 import hackerscad.geom.color : alphaOf;
@@ -437,7 +437,7 @@ final class Viewport
                 onPick(h);
                 // a double click: the system's time between the two, a few pixels apart
                 import core.time : MonoTime;
-                import gtk.settings : Settings;
+                import gid.gtk.settings : Settings;
                 immutable now = MonoTime.currTime.ticks;
                 immutable ms = (now - lastClickAt) * 1000 / MonoTime.ticksPerSecond;
                 int limit = 400;
@@ -518,7 +518,7 @@ final class Viewport
         auto scroll = new EventControllerScroll(EventControllerScrollFlags.Vertical);
         scroll.connectScroll((double dx, double dy, EventControllerScroll s) {
             // a wheel notch zooms by 10%; touchpads and smooth wheels report pixels: about 10% per 40 px
-            import gdk.types : ScrollUnit;
+            import gid.gdk.types : ScrollUnit;
             if (locked)
                 return true;
             immutable steps = s.getUnit() == ScrollUnit.Wheel ? dy : dy / 40;
@@ -2924,8 +2924,8 @@ final class Viewport
     /// frames: most of it within ~50 ms, so whole-pixel steps glide.
     private void smoothTurn(double dx, double dy)
     {
-        import gtk.widget : Widget;
-        import gdk.frame_clock : FrameClock;
+        import gid.gtk.widget : Widget;
+        import gid.gdk.frame_clock : FrameClock;
 
         turnDx += dx;
         turnDy += dy;
@@ -3596,8 +3596,8 @@ private:
     /// realize signal (the view itself is left to GTK, which shows its error).
     void explain()
     {
-        import glib.global : idleAdd;
-        import glib.types : PRIORITY_DEFAULT_IDLE;
+        import gid.glib.global : idleAdd;
+        import gid.glib.types : PRIORITY_DEFAULT_IDLE;
         if (glHelp.length && onGlFailed !is null)
             idleAdd(PRIORITY_DEFAULT_IDLE, () { onGlFailed(glHelp); return false; });
     }

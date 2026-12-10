@@ -6,17 +6,17 @@ module hackerscad.gui.drawingwindow;
 
 import std.math : PI;
 
-import adw.header_bar : HeaderBar;
-import adw.toolbar_view : ToolbarView;
-import adw.window : AdwWindow = Window;
-import cairo.context : Context;
-import cairo.types : FontSlant, FontWeight, LineCap, TextExtents;
-import gtk.button : Button;
-import gtk.drawing_area : DrawingArea;
-import gtk.drop_down : DropDown;
-import gtk.label : Label;
-import gtk.string_list : StringList;
-import gtk.window : Window;
+import gid.adw.header_bar : HeaderBar;
+import gid.adw.toolbar_view : ToolbarView;
+import gid.adw.window : AdwWindow = Window;
+import gid.cairo.context : Context;
+import gid.cairo.types : FontSlant, FontWeight, LineCap, TextExtents;
+import gid.gtk.button : Button;
+import gid.gtk.drawing_area : DrawingArea;
+import gid.gtk.drop_down : DropDown;
+import gid.gtk.label : Label;
+import gid.gtk.string_list : StringList;
+import gid.gtk.window : Window;
 
 import hackerscad.drawing.sheet;
 import hackerscad.gui.evaluator : DrawingSheet;

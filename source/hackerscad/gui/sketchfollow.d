@@ -15,7 +15,7 @@
 /// keep their lines right while lines are added or removed above them.
 module hackerscad.gui.sketchfollow;
 
-import gtk.text_mark : TextMark;
+import gid.gtk.text_mark : TextMark;
 import hackerscad.gui.menu : MenuEntry;
 import hackerscad.lang.sketchval : SketchView, Stretch;
 
@@ -59,9 +59,9 @@ mixin template SketchFollow()
     uint followDismissedLine;      /// that line
     ToggleButton pinButton;        /// in the mode bar
     bool pinUpdating;
-    import gtk.check_button : CheckButton;
+    import gid.gtk.check_button : CheckButton;
     CheckButton followChoice;      /// in the display menu
-    import gio.menu : SketchMenu = Menu;
+    import gid.gio.menu : SketchMenu = Menu;
     SketchMenu sketchMenu;         /// View › Sketches
     size_t[] sketchMenuIndices;    /// its entries, by index in last.sketches
     MenuButton viewMenuButton;
@@ -669,8 +669,8 @@ mixin template SketchFollow()
     /// The action of View › Sketches' entries: the k-th sketch of the list.
     void sketchMenuAction()
     {
-        import glib.variant : Variant;
-        import glib.variant_type : VariantType;
+        import gid.glib.variant : Variant;
+        import gid.glib.variant_type : VariantType;
         auto a = new SimpleAction("open-sketch", new VariantType("s"));
         a.connectActivate((Variant v, SimpleAction self) {
             import std.conv : to, ConvException;

@@ -9,31 +9,31 @@ import std.conv : to;
 import std.typecons : Yes;
 import std.utf : count, toUTFindex;
 
-import gdk.rectangle : Rectangle;
-import gdk.types : ModifierType, KEY_Up, KEY_Down, KEY_Return, KEY_KP_Enter, KEY_Tab, KEY_Escape, KEY_space, KEY_Page_Up,
+import gid.gdk.rectangle : Rectangle;
+import gid.gdk.types : ModifierType, KEY_Up, KEY_Down, KEY_Return, KEY_KP_Enter, KEY_Tab, KEY_Escape, KEY_space, KEY_Page_Up,
     KEY_Page_Down;
-import glib.global : timeoutAdd;
-import glib.source : Source;
-import glib.types : PRIORITY_DEFAULT;
-import gtk.box : Box;
-import gtk.event_controller_focus : EventControllerFocus;
-import gtk.event_controller_key : EventControllerKey;
-import gtk.grid : Grid;
-import gtk.gesture_click : GestureClick;
-import gtk.label : Label;
-import gtk.list_box : ListBox;
-import gtk.list_box_row : ListBoxRow;
-import gtk.popover : Popover;
-import gtk.scrolled_window : ScrolledWindow;
-import gtk.text_iter : TextIter;
-import gtk.tooltip : Tooltip;
-import gtk.snapshot : Snapshot;
-import gtk.widget : Widget;
-import gtk.widget_paintable : WidgetPaintable;
-import gtk.types : Orientation, Align, PositionType, PropagationPhase, PolicyType, TextWindowType, SelectionMode;
-import gtksource.buffer : SourceBuffer = Buffer;
-import gtksource.view : SourceView = View;
-import pango.types : EllipsizeMode, WrapMode;
+import gid.glib.global : timeoutAdd;
+import gid.glib.source : Source;
+import gid.glib.types : PRIORITY_DEFAULT;
+import gid.gtk.box : Box;
+import gid.gtk.event_controller_focus : EventControllerFocus;
+import gid.gtk.event_controller_key : EventControllerKey;
+import gid.gtk.grid : Grid;
+import gid.gtk.gesture_click : GestureClick;
+import gid.gtk.label : Label;
+import gid.gtk.list_box : ListBox;
+import gid.gtk.list_box_row : ListBoxRow;
+import gid.gtk.popover : Popover;
+import gid.gtk.scrolled_window : ScrolledWindow;
+import gid.gtk.text_iter : TextIter;
+import gid.gtk.tooltip : Tooltip;
+import gid.gtk.snapshot : Snapshot;
+import gid.gtk.widget : Widget;
+import gid.gtk.widget_paintable : WidgetPaintable;
+import gid.gtk.types : Orientation, Align, PositionType, PropagationPhase, PolicyType, TextWindowType, SelectionMode;
+import gid.gtksource.buffer : SourceBuffer = Buffer;
+import gid.gtksource.view : SourceView = View;
+import gid.pango.types : EllipsizeMode, WrapMode;
 
 import hackerscad.tool.complete;
 
@@ -82,7 +82,7 @@ final class EditorCompletion
         // popups go, unless the focus went to the list (a click on an entry)
         auto focus = new EventControllerFocus;
         focus.connectLeave(() {
-            import glib.global : idleAdd;
+            import gid.glib.global : idleAdd;
             idleAdd(PRIORITY_DEFAULT, () {
                 auto root = view.getRoot();
                 auto now = root is null ? null : root.getFocus();
@@ -105,10 +105,10 @@ final class EditorCompletion
     /// of their own, missing from the window's screenshot).
     void snapshotOver(Snapshot snap, Widget window)
     {
-        import gdk.c.functions : gdk_popup_get_position_x, gdk_popup_get_position_y;
-        import gdk.c.types : GdkPopup;
-        import graphene.point : Point;
-        import gtk.native : Native;
+        import gid.gdk.c.functions : gdk_popup_get_position_x, gdk_popup_get_position_y;
+        import gid.gdk.c.types : GdkPopup;
+        import gid.graphene.point : Point;
+        import gid.gtk.native : Native;
         auto top = cast(Native) window;
         if (top is null)
             return;
@@ -352,7 +352,7 @@ private:
             return;
         }
         auto c = current.items[i];
-        import glib.global : markupEscapeText;
+        import gid.glib.global : markupEscapeText;
         auto m = "<tt>" ~ markupEscapeText(c.detail.length ? c.detail : c.label) ~ "</tt>";
         if (c.doc.length)
             m ~= "\n\n" ~ markupEscapeText(c.doc);
@@ -421,7 +421,7 @@ private:
 
     static bool dark()
     {
-        import adw.style_manager : StyleManager;
+        import gid.adw.style_manager : StyleManager;
         return StyleManager.getDefault().getDark();
     }
 
@@ -429,7 +429,7 @@ private:
     /// cursor is on in the accent colour.
     static string highlighted(string signature, int active, bool dark = false)
     {
-        import glib.global : markupEscapeText;
+        import gid.glib.global : markupEscapeText;
         import std.string : indexOf, lastIndexOf;
         auto open = signature.indexOf('('), close = signature.lastIndexOf(')');
         if (open < 0 || close < open)
@@ -588,7 +588,7 @@ private:
         auto info = describeAt(src, toUTFindex(src, it.getOffset()), path is null ? "" : path(), libraryDirs);
         if (info[0].length == 0)
             return false;
-        import glib.global : markupEscapeText;
+        import gid.glib.global : markupEscapeText;
         tip.setMarkup("<tt>" ~ markupEscapeText(info[0]) ~ "</tt>"
             ~ (info[1].length ? "\n" ~ markupEscapeText(info[1]) : ""));
         return true;

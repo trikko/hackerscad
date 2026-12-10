@@ -9,8 +9,8 @@ import std.datetime.stopwatch : StopWatch, AutoStart;
 import std.path : dirName, absolutePath;
 import std.format : format;
 
-import glib.global : idleAdd;
-import glib.types : PRIORITY_DEFAULT;
+import gid.glib.global : idleAdd;
+import gid.glib.types : PRIORITY_DEFAULT;
 
 import hackerscad.geom.mesh;
 import hackerscad.geom.vec;
@@ -170,7 +170,7 @@ final class Evaluator
     /// dropped, and the next run starts on a new kernel.
     private void stopRun()
     {
-        import glib.global : timeoutAdd;
+        import gid.glib.global : timeoutAdd;
         if (sign !is null)
             atomicStore(sign.set, true);
         immutable stopped = run;

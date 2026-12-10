@@ -37,7 +37,7 @@ private __gshared string header;    /// the first lines of a report: version and
 /// their message alone.
 void startCrashReports(string about)
 {
-    import gid.gid : setCallbackExceptionHandler;
+    import gid.core.utils : setCallbackExceptionHandler;
     header = about;
     try
         mkdirRecurse(logDir());
@@ -116,7 +116,7 @@ string pendingReport()
 }
 
 /// gid's handler for exceptions in callbacks, with the stack (gid's own gives the message alone)
-private void logCallbackException(Exception e, imported!"gid.gid".GidCallbackExceptionInfo info) nothrow
+private void logCallbackException(Exception e, imported!"gid.core.utils".GidCallbackExceptionInfo info) nothrow
 {
     import std.stdio : stderr;
     try

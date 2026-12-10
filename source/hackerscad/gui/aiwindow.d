@@ -13,22 +13,22 @@ import std.datetime.systime : Clock, SysTime;
 import std.format : format;
 import std.string : indexOf, strip;
 
-import adw.action_row : ActionRow;
-import adw.header_bar : HeaderBar;
-import adw.toolbar_view : ToolbarView;
-import adw.window : AdwWindow = Window;
-import glib.global : timeoutAdd;
-import glib.types : PRIORITY_DEFAULT;
-import gobject.value : Value;
-import gtk.box : Box;
-import gtk.frame : Frame;
-import gtk.image : Image;
-import gtk.label : Label;
-import gtk.list_box : ListBox;
-import gtk.scrolled_window : ScrolledWindow;
-import gtk.types : Align, Orientation, PolicyType, SelectionMode;
-import gtk.widget : Widget;
-import gtk.window : Window;
+import gid.adw.action_row : ActionRow;
+import gid.adw.header_bar : HeaderBar;
+import gid.adw.toolbar_view : ToolbarView;
+import gid.adw.window : AdwWindow = Window;
+import gid.glib.global : timeoutAdd;
+import gid.glib.types : PRIORITY_DEFAULT;
+import gid.gobject.value : Value;
+import gid.gtk.box : Box;
+import gid.gtk.frame : Frame;
+import gid.gtk.image : Image;
+import gid.gtk.label : Label;
+import gid.gtk.list_box : ListBox;
+import gid.gtk.scrolled_window : ScrolledWindow;
+import gid.gtk.types : Align, Orientation, PolicyType, SelectionMode;
+import gid.gtk.widget : Widget;
+import gid.gtk.window : Window;
 
 
 /// A request an agent sent to the window.

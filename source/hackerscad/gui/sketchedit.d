@@ -153,7 +153,7 @@ mixin template SketchEdit()
     /// sizes at the right), half as tall as one.
     Widget buildSketchBar()
     {
-        import gtk.separator : Separator;
+        import gid.gtk.separator : Separator;
         sketchBar = new Box(Orientation.Horizontal, 2);
         sketchBar.addCssClass("hcad-floating");
         sketchBar.addCssClass("hcad-sketchbar");
@@ -251,8 +251,8 @@ mixin template SketchEdit()
     /// The menu of a drawing button: its group's tools (the polygon with its sides); one chosen starts it.
     void drawMenu(size_t g)
     {
-        import gtk.spin_button : SpinButton;
-        import gtk.types : PositionType;
+        import gid.gtk.spin_button : SpinButton;
+        import gid.gtk.types : PositionType;
         auto pop = new Popover;
         auto list = new Box(Orientation.Vertical, 0);
         foreach (tool; drawGroups[g])
@@ -788,7 +788,7 @@ mixin template SketchEdit()
         });
         pop.setChild(entry);
         pop.setParent(b);
-        import gtk.types : PositionType;
+        import gid.gtk.types : PositionType;
         pop.setPosition(PositionType.Right);
         pop.connectClosed(() { idleAdd(PRIORITY_DEFAULT, () { pop.unparent(); return false; }); });
         pop.popup();
@@ -1006,8 +1006,8 @@ mixin template SketchEdit()
     {
         if (!sketchChanged())
             return sketchDone();
-        import adw.alert_dialog : AlertDialog;
-        import adw.types : ResponseAppearance;
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
         auto d = new AlertDialog("Discard the changes to the sketch?",
             "The code goes back to what it was when the sketch was opened. Done keeps them.");
         d.addResponse("keep", "_Keep editing");
