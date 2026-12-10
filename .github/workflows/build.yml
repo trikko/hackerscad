@@ -40,18 +40,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Ubuntu 24.04 with OpenCascade built from source, kept as an image on
-      # GHCR under the hash of the Containerfile: built (for most of an hour)
-      # only when the Containerfile changes, pulled in a minute otherwise
+      # Ubuntu 24.04 with OpenCascade built from source: two images on GHCR
+      # (packaging/linux/image.sh), OpenCascade's built (for most of an hour)
+      # only when occt.Containerfile changes, the one on it (compiler, AppImage
+      # tools) in a few minutes when Containerfile changes; pulled otherwise
       - name: Build environment
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}-env:$(sha256sum packaging/linux/Containerfile | cut -c1-16)"
           echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if ! docker pull -q "$image"; then
-            docker build -t "$image" -f packaging/linux/Containerfile packaging/linux
-            [ "${{ github.event_name }}" = pull_request ] || docker push -q "$image"
-          fi
-          docker tag "$image" hackerscad-appimage
+          export ENGINE=docker REGISTRY="ghcr.io/${GITHUB_REPOSITORY,,}"
+          ./packaging/linux/image.sh $([ "${{ github.event_name }}" = pull_request ] || echo --push)
 
       # dub's packages and objects (gid is most of the build) and the
       # OpenCascade shim (rebuilt when its sources change)
@@ -60,8 +57,8 @@ jobs:
           path: |
             ~/dub-cache
             build/native
-          key: linux-${{ hashFiles('packaging/linux/Containerfile', 'dub.selections.json', 'tools/build-native.sh') }}-${{ hashFiles('source/hackerscad/kernel/occt/shim.*') }}
-          restore-keys: linux-${{ hashFiles('packaging/linux/Containerfile', 'dub.selections.json', 'tools/build-native.sh') }}-
+          key: linux-${{ hashFiles('packaging/linux/Containerfile', 'packaging/linux/occt.Containerfile', 'dub.selections.json', 'tools/build-native.sh') }}-${{ hashFiles('source/hackerscad/kernel/occt/shim.*') }}
+          restore-keys: linux-${{ hashFiles('packaging/linux/Containerfile', 'packaging/linux/occt.Containerfile', 'dub.selections.json', 'tools/build-native.sh') }}-
 
       - name: Test
         run: |
