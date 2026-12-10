@@ -38,7 +38,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Ubuntu 24.04 with OpenCascade built from source, kept as an image on
       # GHCR under the hash of the Containerfile: built (for most of an hour)
@@ -55,7 +55,7 @@ jobs:
 
       # dub's packages and objects (gid is most of the build) and the
       # OpenCascade shim (rebuilt when its sources change)
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/dub-cache
@@ -80,7 +80,7 @@ jobs:
           VERSION="$([ "$GITHUB_REF_TYPE" = tag ] && echo "${GITHUB_REF_NAME#v}")" ./packaging/linux/build-appimage.sh
           sudo chown -R "$USER" ~/dub-cache
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*.AppImage
@@ -91,14 +91,14 @@ jobs:
     if: contains(fromJSON('["all", "windows"]'), inputs.platforms || 'all')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tools
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends wine64 wine p7zip-full libarchive-tools \
             libglib2.0-bin librsvg2-bin imagemagick cmake ninja-build python3 zip
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: build/win/dl
           key: win-downloads-${{ hashFiles('tools/setup-win-cross.sh') }}
@@ -106,7 +106,7 @@ jobs:
         run: ./tools/setup-win-cross.sh
       # OpenCascade built by us (see the script): once, then from the cache
       # (saved at once: a later step that fails would otherwise leave it unsaved)
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: occt
         with:
           path: build/win/occt
@@ -114,14 +114,14 @@ jobs:
       - name: OpenCascade
         if: steps.occt.outputs.cache-hit != 'true'
         run: packaging/windows/build-occt.sh
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.occt.outputs.cache-hit != 'true'
         with:
           path: build/win/occt
           key: occt-win-${{ hashFiles('packaging/windows/build-occt.sh') }}
       # dub's packages and objects and the native DLL; the DLL is
       # rebuilt when the shim changes, all of it when the MSYS2 packages do
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.dub
@@ -144,11 +144,11 @@ jobs:
           rm -f build/lib/hackerscad-core-test-library.exe
           dub test :core --compiler=ldc2 --arch=x86_64-windows-msvc || true
           test -f build/lib/hackerscad-core-test-library.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-tests
           path: build/lib/hackerscad-core-test-library.exe
@@ -165,11 +165,11 @@ jobs:
       - name: Line endings
         shell: pwsh
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: windows
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: windows-tests
           path: build/lib
@@ -201,7 +201,7 @@ jobs:
           for z in *.zip; do case "$z" in *-mesa.zip) ;; *) unzip -q -o "$z" -d plain ;; esac; done
           # the program itself (its messages land in this log); no Mesa: no relaunch
           tests/screenshot.sh windows-nomesa plain/hackerscad/bin/hackerscad.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.try
         with:
           name: screenshot-windows
@@ -215,7 +215,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
@@ -226,7 +226,7 @@ jobs:
           brew list --versions ldc > brew-versions.txt
       # OpenCascade built by us, not Homebrew's (see the script): once, then from the cache
       # (saved at once: a later step that fails would otherwise leave it unsaved)
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: occt
         with:
           path: build/occt
@@ -234,12 +234,12 @@ jobs:
       - name: OpenCascade
         if: steps.occt.outputs.cache-hit != 'true'
         run: packaging/macos/build-occt.sh
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.occt.outputs.cache-hit != 'true'
         with:
           path: build/occt
           key: occt-macos-15-${{ hashFiles('packaging/macos/build-occt.sh') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.dub
@@ -260,12 +260,12 @@ jobs:
         run: |
           ditto -x -k dist/*.zip try
           tests/screenshot.sh macos try/hackerscad.app/Contents/MacOS/hackerscad
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.try
         with:
           name: screenshot-macos
           path: "*-macos.png"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/*.zip
@@ -278,7 +278,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: "{linux,windows,macos}"
           path: dist
@@ -299,12 +299,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: "{linux,windows,macos}"
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: dist/*

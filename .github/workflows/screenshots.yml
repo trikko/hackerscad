@@ -46,7 +46,7 @@ jobs:
     needs: release
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download
         run: gh release download "${{ needs.release.outputs.tag }}" -R "$GITHUB_REPOSITORY" -p '*.AppImage' -D dist
       - name: Screenshot
@@ -80,7 +80,7 @@ jobs:
             \( window-linux.png \( +clone -background black -shadow 50x18+0+12 \) +swap \
                -background none -layers merge +repage \) \
             -gravity center -composite screen-linux.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshot-linux
@@ -90,7 +90,7 @@ jobs:
     needs: release
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download
         shell: bash
         run: gh release download "${{ needs.release.outputs.tag }}" -R "$GITHUB_REPOSITORY" -p '*windows*.zip' -D dist
@@ -112,7 +112,7 @@ jobs:
         run: |
           powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
           tests/screenshot.sh windows out/hackerscad/hackerscad.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshot-windows
@@ -122,7 +122,7 @@ jobs:
     needs: release
     runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download
         run: |
           gh release download "${{ needs.release.outputs.tag }}" -R "$GITHUB_REPOSITORY" -p '*macos*.zip' -D dist
@@ -140,7 +140,7 @@ jobs:
       - name: Screenshot
         timeout-minutes: 5
         run: tests/screenshot.sh macos out/hackerscad.app/Contents/MacOS/hackerscad
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshot-macos
@@ -152,7 +152,7 @@ jobs:
     if: github.event_name == 'release' || inputs.publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: screenshot-*
           merge-multiple: true
