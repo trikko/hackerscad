@@ -7,7 +7,7 @@
 # Then: packaging/windows/package.sh
 set -e
 LLVM_MINGW=20261006
-LDC=1.42.0
+LDC=1.43.0
 root="$(cd "$(dirname "$0")/.." && pwd)"
 win="$root/build/win"
 mkdir -p "$win/dl/pkgs"

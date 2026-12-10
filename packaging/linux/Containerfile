@@ -5,7 +5,7 @@ FROM ubuntu:24.04
 # links the image on GHCR to the repository, so the CI can pull it
 LABEL org.opencontainers.image.source=https://github.com/trikko/hackerscad
 
-ARG LDC_VERSION=1.42.0
+ARG LDC_VERSION=1.43.0
 ARG OCCT_TAG=V7_9_3
 
 ENV DEBIAN_FRONTEND=noninteractive
