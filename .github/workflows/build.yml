@@ -81,6 +81,7 @@ jobs:
         with:
           name: linux
           path: dist/*.AppImage
+          retention-days: 3
 
   # Windows is cross-built on Linux (llvm-mingw, LDC, MSYS2 CLANG64 packages)
   # and tried with Wine, as on a developer's machine
@@ -145,10 +146,12 @@ jobs:
         with:
           name: windows
           path: dist/*.zip
+          retention-days: 3
       - uses: actions/upload-artifact@v7
         with:
           name: windows-tests
           path: build/lib/hackerscad-core-test-library.exe
+          retention-days: 3
 
   # the zip on a real Windows machine: the unit tests and the examples
   windows-test:
@@ -203,6 +206,7 @@ jobs:
         with:
           name: screenshot-windows
           path: "*-windows*.png"
+          retention-days: 7
 
   # macOS minutes cost ten times the Linux ones: not on pull requests
   macos:
@@ -262,10 +266,12 @@ jobs:
         with:
           name: screenshot-macos
           path: "*-macos.png"
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/*.zip
+          retention-days: 3
 
   # every push to main replaces the "nightly" pre-release with its packages
   nightly:

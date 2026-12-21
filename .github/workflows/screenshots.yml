@@ -85,6 +85,7 @@ jobs:
         with:
           name: screenshot-linux
           path: "*-linux.png"
+          retention-days: 7
 
   windows:
     needs: release
@@ -117,6 +118,7 @@ jobs:
         with:
           name: screenshot-windows
           path: "*-windows.png"
+          retention-days: 7
 
   macos:
     needs: release
@@ -145,6 +147,7 @@ jobs:
         with:
           name: screenshot-macos
           path: "*-macos.png"
+          retention-days: 7
 
   # the README shows the screenshots from the "screenshots" branch
   publish:
