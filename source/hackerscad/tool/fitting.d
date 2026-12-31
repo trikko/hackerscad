@@ -13,6 +13,7 @@ import hackerscad.geom.vec;
 import hackerscad.geom.voxeldiff : mismatch;
 import hackerscad.kernel.cache : CachingKernel;
 import hackerscad.kernel.occt.backend : OcctKernel;
+import hackerscad.lang.value : Dim;
 import hackerscad.tool.runner;
 
 /// Tunes `params` of the model `file` so that part `a` matches part `b`;
@@ -39,6 +40,9 @@ string fit(string file, string a, string b, string[] params, int evaluations, vo
             {
                 if (!p.value.isNum)
                     throw new Exception(format("@param %s is not a number", name));
+                // the values tried are given in mm, which a count or an angle does not take
+                if (p.value.n.dim != Dim.length)
+                    throw new Exception(format("@param %s is not a length: only lengths are fitted", name));
                 x0 ~= p.value.n.value;
                 found = true;
             }
@@ -48,6 +52,8 @@ string fit(string file, string a, string b, string[] params, int evaluations, vo
     immutable ib = first.partIndices([b], true)[0];
     auto original = first.partMeshes()[ib];
     // the grid: around the original, a little larger, cubes about 1/200 of its size
+    if (original.vertexCount == 0)
+        throw new Exception(format("the part %s is empty: nothing to fit to", b));
     Vec3 lo = original.vertex(0), hi = lo;
     foreach (i; 0 .. original.vertexCount)
     {
@@ -93,6 +99,8 @@ string fit(string file, string a, string b, string[] params, int evaluations, vo
     foreach (p; pts)
         f ~= cost(p);
     immutable startCost = f[0];
+    if (startCost == double.infinity)
+        throw new Exception(format("the part %s cannot be compared with %s: nothing to fit", a, b));
     while (count < evaluations)
     {
         // sorted, best first
@@ -205,4 +213,23 @@ unittest
     assert(verdict(139.4, 20).length == 0);
     assert(verdict(0, 0).length == 0);
     assert(verdict(1.2, 0.9).length == 0);   // under 1 mm³: nothing left to explain
+}
+
+unittest
+{
+    // only lengths are fitted: an angle or a count is refused, not reported as "inf mm³ apart"
+    import std.algorithm : canFind;
+    import std.exception : collectExceptionMsg;
+    import std.file : remove, tempDir, write;
+    import std.path : buildPath;
+    immutable file = buildPath(tempDir, "hcad-fit.hcad");
+    write(file, "import std.shapes;\n@param immutable w = 9.mm;\n@param immutable n = 2;\n"
+        ~ "@param immutable turn = 10.deg;\n@part Solid a()\n{\n    auto s = box(w, 10.mm, 10.mm).rotate(z: turn);\n"
+        ~ "    foreach (i; 0 .. n)\n        s += box(1.mm, 1.mm, 1.mm).move(z: i * 1.mm);\n    return s;\n}\n"
+        ~ "@part Solid b() => box(10.mm, 10.mm, 10.mm).rotate(z: 10.deg);\n");
+    scope (exit)
+        remove(file);
+    assert(collectExceptionMsg(fit(file, "a", "b", ["turn"], 5)).canFind("not a length"));
+    assert(collectExceptionMsg(fit(file, "a", "b", ["n"], 5)).canFind("not a length"));
+    assert(fit(file, "a", "b", ["w"], 4).canFind("fitted in"));
 }
