@@ -3101,6 +3101,7 @@ private:
     {
         immutable seconds = (MonoTime.currTime - evalStart).total!"msecs" / 1000.0;
         evaluator.cancel();
+        hadResult = true;   // none will come: who waits for the first one (whenIdle) would wait for ever
         busyIndicator.stop();
         busyIndicator.setTooltipText(null);
         stopProgress();
@@ -7211,7 +7212,7 @@ private:
     }
 
     bool busy() => debounce != 0 || evaluator.busy || !hadResult;
-    bool hadResult;   /// the first evaluation has been shown
+    bool hadResult;   /// the first evaluation has been shown, or stopped
 
     /// Runs `f` once the pending evaluation has finished and been drawn.
     /// The answer of the socket request being handled, for the steps it leaves for later (whenIdle).
