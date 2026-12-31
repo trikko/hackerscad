@@ -7614,3 +7614,12 @@ unittest
         writeln(lists);
     }, "[a: 10 mm, b: 2 mm, c: 3 mm][5 mm: five, 6 mm: six!]fivefivetruefalse\n[x: [1, 2], y: [3]]");
 }
+
+unittest
+{
+    // the exponents of a unit do not wrap: a length to the 256 was a plain number
+    foreach (e; ["1.mm ^^ 256 + 1", "2.mm ^^ 1e10", "1.mm ^^ (-1.0 / 0)", "(1.mm ^^ 100) * (1.mm ^^ 100)",
+        "(1.mm ^^ -100) / (1.mm ^^ 100)"])
+        expectErr("auto x = " ~ e ~ ";", Code.units);
+    expectOut("writeln(2.mm ^^ 3, \" \", 2.mm ^^ -1, \" \", 2.0 ^^ 0.5, \" \", 2 ^^ 1000.0 > 1);", "8 mm^3 0.5 mm^-1 1.41421 true");
+}

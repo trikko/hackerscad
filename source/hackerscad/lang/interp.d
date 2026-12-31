@@ -2285,6 +2285,17 @@ final class Interp
             }
         }
 
+        // the dimension of a product (times 1), a quotient (-1) or a power, from nothing (n): past what its
+        // exponents hold it would wrap round to another one, a length to the 256 to a plain number
+        Dim product(Dim x, Dim y, int n)
+        {
+            immutable len = x.len + y.len * n, ang = x.ang + y.ang * n;
+            if (abs(len) > byte.max || abs(ang) > byte.max)
+                throw new HcadError(Code.units, format("a unit to the power of %d: %d at most", abs(len) > abs(ang)
+                    ? len : ang, byte.max), span);
+            return Dim(cast(byte) len, cast(byte) ang);
+        }
+
         immutable bothInt = a.isInt && b.isInt;
         // integers are doubles, exact up to 2^53: past it they would round
         // silently (and wrap when turned back into whole numbers)
@@ -2299,7 +2310,7 @@ final class Interp
         {
         case Tok.plus: sameDim(); return bothInt ? whole(a.value + b.value) : Value.number(a.value + b.value, a.dim);
         case Tok.minus: sameDim(); return bothInt ? whole(a.value - b.value) : Value.number(a.value - b.value, a.dim);
-        case Tok.mul: return bothInt ? whole(a.value * b.value) : Value.number(a.value * b.value, (a.dim + b.dim).ofProduct);
+        case Tok.mul: return bothInt ? whole(a.value * b.value) : Value.number(a.value * b.value, product(a.dim, b.dim, 1).ofProduct);
         case Tok.div:
             if (b.value == 0 && bothInt)
                 throw new HcadError(Code.type, "integer division by zero", span);
@@ -2307,7 +2318,7 @@ final class Interp
             // processor traps on it, so it is negated instead (and wraps)
             if (bothInt)
                 return Value.integer(b.value == -1 ? -cast(long) a.value : cast(long) a.value / cast(long) b.value);
-            return Value.number(a.value / b.value, (a.dim - b.dim).ofProduct);
+            return Value.number(a.value / b.value, product(a.dim, b.dim, -1).ofProduct);
         case Tok.mod:
             sameDim();
             if (bothInt)
@@ -2326,7 +2337,11 @@ final class Interp
                 import std.math : pow;
                 if (bothInt && b.value >= 0)
                     return whole(pow(a.value, b.value));
-                return Value.number(pow(a.value, b.value), a.dim.times(cast(int) b.value));
+                if (a.dim == Dim.none)
+                    return Value.number(pow(a.value, b.value));
+                // (infinity is no int)
+                immutable n = abs(b.value) > 1000 ? 1000 : cast(int) b.value;
+                return Value.number(pow(a.value, b.value), product(Dim.none, a.dim, n));
             }
         case Tok.lt: sameDim(); return Value.of(a.value < b.value);
         case Tok.le: sameDim(); return Value.of(a.value <= b.value);

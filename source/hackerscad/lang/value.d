@@ -31,8 +31,6 @@ struct Dim
         return Dim(cast(byte) mixin("len" ~ op ~ "o.len"), cast(byte) mixin("ang" ~ op ~ "o.ang"));
     }
 
-    Dim times(int k) const => Dim(cast(byte)(len * k), cast(byte)(ang * k));
-
     /// The dimension of a product or quotient: an angle in radians is a
     /// plain ratio (an arc's length over its radius), so with a length it
     /// drops out: radius * angle is an arc's length, a Length.
