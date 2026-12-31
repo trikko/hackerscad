@@ -7469,12 +7469,8 @@ private:
             item = pointItem(vec3Of(v));
             return null;
         }
-        if (v.isString)
+        string whole(int i)
         {
-            string problem;
-            immutable i = partIndex(v.get!string, problem);
-            if (i < 0)
-                return problem;
             wholePart = i;
             auto pm = last.parts[i];
             foreach (f; 0 .. cast(int) pm.faceStart.length - 1)
@@ -7485,10 +7481,23 @@ private:
             }
             return null;
         }
+        if (v.isString)
+        {
+            string problem;
+            immutable i = partIndex(v.get!string, problem);
+            return i < 0 ? problem : whole(i);
+        }
         auto sel = viewport.selection();
         if (nextSelected >= sel.length)
             return "select two items first (hcad_gui_selection or two clicks), or pass a and b";
         auto h = sel[nextSelected++];
+        if (h.vertex >= 0)
+        {
+            item = pointItem(h.point);
+            return null;
+        }
+        if (h.edge < 0 && h.face < 0)
+            return whole(h.part);
         item = h.edge >= 0 ? edgeItem(last.parts[h.part], h.edge) : faceItem(last.parts[h.part], h.face);
         return null;
     }
