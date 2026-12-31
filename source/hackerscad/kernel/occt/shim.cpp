@@ -3967,6 +3967,27 @@ static hc_shape *wrap_impl(const hc_shape *s, int face, const hc_shape *profile,
             std::vector<TopoDS_Face> patches, patchesFar;
             // the holes' outlines in the face's parameters, sampled: the holed face is sound when no two meet
             std::vector<std::vector<gp_Pnt2d>> holeOutlines;
+            // the holes the face has already too (a bore through it): one inside a region, or crossing its outline
+            // between two of the points looked at below, goes the boolean way
+            {
+                const TopoDS_Wire outerWire = BRepTools::OuterWire(base);
+                for (TopExp_Explorer w(base, TopAbs_WIRE); w.More(); w.Next()) {
+                    if (w.Current().IsSame(outerWire))
+                        continue;
+                    std::vector<gp_Pnt2d> poly;
+                    for (BRepTools_WireExplorer e(TopoDS::Wire(w.Current()), base); e.More(); e.Next()) {
+                        double a, b;
+                        const Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e.Current(), base, a, b);
+                        if (c.IsNull())
+                            continue;
+                        const bool rev = e.Current().Orientation() == TopAbs_REVERSED;
+                        for (int k = 0; k < 16; k++)
+                            poly.push_back(c->Value(rev ? b - (b - a) * k / 16 : a + (b - a) * k / 16));
+                    }
+                    if (poly.size() > 2)
+                        holeOutlines.push_back(poly);
+                }
+            }
             bool cellsShared = true;   // each region's faces sewn on their own, keeping the holes' edges
             // the faces of each cell made joined (ruled walls), where they lie in `extra`
             std::vector<std::pair<size_t, size_t>> joinedCells;

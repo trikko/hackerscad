@@ -7322,3 +7322,17 @@ unittest
             writeln(abs(r.volume / s.volume - 0.2) < 1e-6);
         }`, "true\ntrue");
 }
+
+unittest
+{
+    // a pocket laid on a face where a bore opens takes only the material there is, and leaves a solid that
+    // the next boolean can work on
+    expectOut(`auto b = box(60, 20, 60) - cylinder(d: 4.mm, h: 40.mm, center: true).rotate(x: 90).move(z: 30.mm);
+        auto r = b.cut(rect(20.mm, 20.mm), wrap: b.faces.normal(-Y), depth: 2.mm);
+        writeln(abs((b.volume - r.volume).to!double - (400 - PI * 4) * 2) < 0.01);
+        writeln((r - box(5, 5, 5)).volume < r.volume);
+        // a bore the region's outline crosses between two of its points
+        auto c = box(60, 20, 60) - cylinder(d: 0.6.mm, h: 40.mm, center: true).rotate(x: 90).move(x: 10.mm, z: 30.4166.mm);
+        writeln((c.volume - c.cut(rect(20.mm, 20.mm), wrap: c.faces.normal(-Y), depth: 2.mm).volume).to!double < 799.9);`,
+        "true\ntrue\ntrue", "import std.math;");
+}
