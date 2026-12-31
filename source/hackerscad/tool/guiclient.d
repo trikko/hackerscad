@@ -3,6 +3,7 @@
 /// line. `hackerscad` listens; the MCP server and scripts connect.
 module hackerscad.tool.guiclient;
 
+import core.time : seconds;
 import std.conv : to;
 import std.format : format;
 import djson;
@@ -171,6 +172,56 @@ string randomWindowName()
 /// version as it gave them to the MCP server ("codex 0.48"), set there; empty for the command line.
 __gshared string guiClient;
 
+/// Sends all of `data`: a signal (the garbage collector's stop the threads
+/// with one) can end send() with part of it gone, and a long answer arrived
+/// cut short. False when the other side is gone.
+bool sendAll(Socket s, const(char)[] data)
+{
+    while (data.length)
+    {
+        immutable n = s.send(data);
+        if (n == Socket.ERROR)
+        {
+            version (Posix)
+            {
+                import core.stdc.errno : EINTR, errno;
+                if (errno == EINTR)
+                    continue;
+            }
+            return false;
+        }
+        data = data[n .. $];
+    }
+    return true;
+}
+
+/// Reads up to the first newline into `line` (kept from one call to the next
+/// when the wait for it ran out: see SocketOption.RCVTIMEO).
+enum Received { line, timedOut, closed }
+
+/// ditto
+Received receiveLine(Socket s, ref char[] buf, out const(char)[] line)
+{
+    char[16_384] chunk = void;
+    while (true)
+    {
+        immutable n = s.receive(chunk[]);
+        if (n == Socket.ERROR && wouldHaveBlocked())
+            return Received.timedOut;
+        if (n <= 0)
+            return Received.closed;
+        // only what is new is searched
+        immutable at = chunk[0 .. n].indexOf('\n');
+        if (at >= 0)
+        {
+            buf ~= chunk[0 .. at];
+            line = buf;
+            return Received.line;
+        }
+        buf ~= chunk[0 .. n];
+    }
+}
+
 /// Sends {"method": …, "params": …} to a window and returns the "result"
 /// member. Without a name, the only open window; with several, an error
 /// that lists them.
@@ -202,25 +253,21 @@ JValue guiRequest(string window, string method, JValue params)
         sock.connect(controlAddress(window));
     catch (SocketException)
         throw new Exception(format("the hackerscad window '%s' does not answer", window));
-    sock.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, dur!"seconds"(60));
+    sock.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, 60.seconds);
 
     JValue req = JSOB("method", method);
     req["params"] = params;
     if (guiClient.length)
         req["client"] = guiClient;
     auto line = req.toJSON() ~ "\n";
-    sock.send(line);
+    if (!sendAll(sock, line))
+        throw new Exception("no answer from hackerscad");
 
     char[] buf;
-    char[4096] chunk;
-    while (buf.indexOf('\n') < 0)
-    {
-        auto n = sock.receive(chunk[]);
-        if (n <= 0)
-            throw new Exception("no answer from hackerscad");
-        buf ~= chunk[0 .. n];
-    }
-    auto resp = parseJSONComplete(buf[0 .. buf.indexOf('\n')]);
+    const(char)[] answer;
+    if (receiveLine(sock, buf, answer) != Received.line)
+        throw new Exception("no answer from hackerscad");
+    auto resp = parseJSONComplete(answer);
     if (auto e = resp.getPtr("error"))
     {
         // a window started before its program was updated lacks the newest tools
@@ -257,8 +304,6 @@ string[string] toOverrides(JValue params)
     }
     return r;
 }
-
-import core.time : dur;
 
 unittest
 {
@@ -304,4 +349,39 @@ version (Posix) unittest
     removeStaleChannels();
     assert(!exists(socketPath("dead-window")));
     assert(exists(socketPath("live-window")));
+}
+
+unittest
+{
+    // a long answer arrives whole, though the collector stops the threads while it is sent
+    import core.atomic : atomicLoad, atomicStore;
+    import core.memory : GC;
+    import core.thread : Thread;
+    import core.time : msecs, usecs;
+    auto pair = socketPair();
+    auto data = new char[](1_000_000);
+    data[] = 'a';
+    data[$ - 1] = '\n';
+    shared bool over;
+    bool sent;
+    auto sender = new Thread({ sent = sendAll(pair[0], data); });
+    auto collector = new Thread({
+        while (!atomicLoad(over))
+        {
+            GC.collect();
+            Thread.sleep(200.usecs);
+        }
+    });
+    collector.start();
+    sender.start();
+    char[] buf;
+    const(char)[] line;
+    immutable got = receiveLine(pair[1], buf, line);
+    // closed here first: a sender still at it ends
+    pair[1].close();
+    sender.join();
+    atomicStore(over, true);
+    collector.join();
+    pair[0].close();
+    assert(sent && got == Received.line && line.length == data.length - 1);
 }

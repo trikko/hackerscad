@@ -9,13 +9,13 @@ import std.file : exists, remove;
 import djson;
 import std.socket;
 import std.conv : octal;
-import std.string : indexOf;
 
 import gid.glib.global : idleAdd;
 import gid.glib.types : PRIORITY_DEFAULT;
 
 import hackerscad.tool.guiclient : socketPath, controlDir, controlSocket, windowAlive, normalizeWindowName,
-    randomWindowName, removeStaleChannels;
+    randomWindowName, Received, receiveLine, removeStaleChannels, sendAll;
+import hackerscad.tool.files : validText;
 
 /// Called on the main thread; must eventually call `reply` exactly once. `client` is who sent the
 /// request, as its MCP server tells (the agent's name and version, "codex 0.48"), empty when not said.
@@ -218,19 +218,14 @@ final class ControlServer
         scope (exit)
             client.close();
         char[] buf;
-        char[4096] chunk;
-        while (buf.indexOf('\n') < 0)
-        {
-            auto n = client.receive(chunk[]);
-            if (n <= 0)
-                return;
-            buf ~= chunk[0 .. n];
-        }
+        const(char)[] line;
+        if (receiveLine(client, buf, line) != Received.line)
+            return;
 
         JValue response;
         try
         {
-            auto req = parseJSONComplete(buf[0 .. buf.indexOf('\n')]);
+            auto req = parseJSONComplete(line);
             auto method = req["method"].get!string;
             auto params = req.has("params") ? req["params"] : JSOB();
             auto sender = req.has("client") ? req["client"].get!string : "";
@@ -261,6 +256,6 @@ final class ControlServer
         }
         catch (Exception e)
             response = JSOB("error", e.msg);
-        client.send(response.toJSON() ~ "\n");
+        sendAll(client, validText(response.toJSON()) ~ "\n");
     }
 }
