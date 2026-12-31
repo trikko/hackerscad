@@ -1199,14 +1199,8 @@ private:
 
     static double cross2(Vec3 a, Vec3 b) => a.x * b.y - a.y * b.x;
 
-    static double wrap(double a)
-    {
-        while (a > PI)
-            a -= 2 * PI;
-        while (a < -PI)
-            a += 2 * PI;
-        return a;
-    }
+    /// An angle between -PI and PI: not a turn at a time, which would never end for a huge one.
+    static double wrap(double a) => abs(a) <= PI ? a : remainder(a, 2 * PI);
 
     /// The signed quantity whose sign is frozen at creation.
     double signedPart(const Constraint c, const(double)[] x) const

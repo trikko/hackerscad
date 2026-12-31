@@ -7527,3 +7527,11 @@ unittest
     }
     expectOut("writeln(" ~ "[".replicate(300) ~ "1" ~ "]".replicate(300) ~ ".length);", "1");
 }
+
+unittest
+{
+    // a huge angle, or a huge round for an outline's normals, is brought into one turn at once (it hung)
+    expectOut("auto s = sketch(); s.ellipse(s.point(0, 0, fixed: true), 5.mm, 3.mm, angle: 1e20.deg); "
+        ~ "writeln(s.profile.area);", "47.1239 mm^2");
+    expectOut("writeln(circle(10).outline(10, round: 1e30).length);", "10");
+}

@@ -3182,7 +3182,7 @@ StructDef outlinePointDef()
 /// its share of the way round.
 Value[] outlinePoints(Interp it, SolidVal s, size_t n, Span span, double round = 0)
 {
-    import std.math : atan2;
+    import std.math : atan2, fmod;
     // a profile in a plane (drawn on a face, a section): taken round in that plane, given where it lies
     Lies lies;
     Vec3[4] frame;
@@ -3236,10 +3236,12 @@ Value[] outlinePoints(Interp it, SolidVal s, size_t n, Span span, double round =
     }
     Vec3 pointAt(double d)
     {
-        while (d < 0)
+        // (not a turn at a time: a huge `round` would never end)
+        d = fmod(d, per);
+        if (d < 0)
             d += per;
-        while (d >= per)
-            d -= per;
+        if (d >= per)
+            d = 0;
         size_t lo = 0, hi = loop.length;
         while (hi - lo > 1)
         {
