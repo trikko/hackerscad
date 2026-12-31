@@ -7336,3 +7336,13 @@ unittest
         writeln((c.volume - c.cut(rect(20.mm, 20.mm), wrap: c.faces.normal(-Y), depth: 2.mm).volume).to!double < 799.9);`,
         "true\ntrue\ntrue", "import std.math;");
 }
+
+unittest
+{
+    // the holes of its sections paired by where they are, not by the order they come in
+    expectOut(`auto a = rect(60, 20) - circle(d: 6.mm).move(x: -18.mm) - circle(d: 4.mm).move(x: 18.mm);
+        auto b = (rect(60, 20) - circle(d: 4.mm).move(x: -18.mm) - circle(d: 6.mm).move(x: 18.mm)).rotate(z: 180);
+        auto s = loft([a, b.move(z: 30.mm)]);
+        writeln((s & box(1, 1, 1).move(z: 14.5.mm)).volume, " ", (s & box(1, 1, 1).move(x: 18.mm, z: 14.5.mm)).volume);`,
+        "1 mm^3 0 mm^3");
+}

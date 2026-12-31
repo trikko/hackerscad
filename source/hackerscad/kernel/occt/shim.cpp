@@ -33,6 +33,7 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
+#include <gp_Quaternion.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Elips.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -85,6 +86,7 @@
 #include <gp_Ax2.hxx>
 #include <gp_Pln.hxx>
 #include <map>
+#include <tuple>
 #include <mutex>
 #include <vector>
 #include <BRepTools_WireExplorer.hxx>
@@ -7144,6 +7146,69 @@ static ProfileLoops loops_of(const TopoDS_Shape &profile)
     return r;
 }
 
+// The holes of each section of a loft in the order of the section before's: each with the one nearest to it,
+// seen from the centre of its outline, the closest pairs first (the order they come in says nothing: a
+// profile turned half round lists them the other way, and its holes were lofted crossing the solid). A
+// section that lies in another plane is turned into the plane of the one before first.
+static void pair_holes(std::vector<ProfileLoops> &ls)
+{
+    struct Seen {
+        gp_Pnt centre;
+        gp_Dir normal;
+        std::vector<gp_Vec> holes;
+    };
+    auto see = [](const ProfileLoops &l) {
+        Seen r;
+        auto middle = [](const TopoDS_Wire &w, gp_Dir *normal) {
+            BRepBuilderAPI_MakeFace f(w, Standard_True);
+            if (!f.IsDone())
+                throw Standard_Failure("a profile of the loft is not flat");
+            GProp_GProps p;
+            BRepGProp::SurfaceProperties(f.Face(), p);
+            if (normal)
+                *normal = BRepAdaptor_Surface(f.Face()).Plane().Axis().Direction();
+            return p.CentreOfMass();
+        };
+        r.centre = middle(l.outer, &r.normal);
+        for (const TopoDS_Wire &h : l.holes)
+            r.holes.push_back(gp_Vec(r.centre, middle(h, nullptr)));
+        return r;
+    };
+    if (ls.empty() || ls[0].holes.size() < 2)
+        return;
+    Seen before = see(ls[0]);
+    for (size_t i = 1; i < ls.size(); i++) {
+        Seen now = see(ls[i]);
+        // the normals facing the same way, whichever way each outline runs
+        if (now.normal.Dot(before.normal) < 0)
+            now.normal.Reverse();
+        gp_Trsf turn;
+        turn.SetRotation(gp_Quaternion(gp_Vec(now.normal), gp_Vec(before.normal)));
+        const size_t n = std::min(before.holes.size(), now.holes.size());
+        std::vector<std::tuple<double, size_t, size_t>> pairs;
+        for (size_t a = 0; a < before.holes.size(); a++)
+            for (size_t b = 0; b < now.holes.size(); b++)
+                // (rounded: of pairs as near as each other, those in the order they come in)
+                pairs.emplace_back(std::round((before.holes[a] - now.holes[b].Transformed(turn)).Magnitude() * 1e6), a, b);
+        std::sort(pairs.begin(), pairs.end());
+        std::vector<int> of(n, -1);
+        std::vector<bool> taken(now.holes.size(), false);
+        for (auto &[d, a, b] : pairs)
+            if (a < n && of[a] < 0 && !taken[b]) {
+                of[a] = (int)b;
+                taken[b] = true;
+            }
+        ProfileLoops sorted{ls[i].outer, {}};
+        Seen next{now.centre, now.normal, {}};
+        for (int b : of) {
+            sorted.holes.push_back(ls[i].holes[b]);
+            next.holes.push_back(now.holes[b]);
+        }
+        ls[i] = sorted;
+        before = next;
+    }
+}
+
 // Circles have their seam at angle 0; turn it towards the first vertex of a
 // polygonal section, or the vertex matching can twist or fail.
 static std::vector<TopoDS_Wire> align_seams(const std::vector<TopoDS_Wire> &sections)
@@ -9885,6 +9950,7 @@ hc_shape *hc_loft(const hc_shape *const *profiles, int n, int ruled)
             same = same && l.holes.size() == holes;
         if (holes && !same)
             throw Standard_Failure("every profile of a loft with holes needs the same number of holes");
+        pair_holes(ls);
         for (size_t h = 0; h < holes; h++) {
             std::vector<TopoDS_Wire> sec;
             for (auto &l : ls)
@@ -9928,6 +9994,7 @@ hc_shape *hc_loft_along(const hc_shape *const *profiles, int n, const hc_shape *
         for (auto &l : ls)
             if (l.holes.size() != holes)
                 throw Standard_Failure("every profile of a loft with holes needs the same number of holes");
+        pair_holes(ls);
         for (size_t h = 0; h < holes; h++) {
             std::vector<TopoDS_Wire> sec;
             for (auto &l : ls)
