@@ -7682,3 +7682,13 @@ unittest
     expectOut("writeln(rgb(255, 128, 0) == 0xFF8000, rgb(0xFF8000) == 0xFF8000, "
         ~ "rgb(rgb(1, 2, 3, alpha: 0.5), alpha: 1) == rgb(1, 2, 3));", "truetruetrue");
 }
+
+unittest
+{
+    // a sketch's pattern of 2.7 copies, or one turned by nothing (every copy on the first), is said
+    enum s = "auto s = sketch(); auto p = s.point(1, 0); ";
+    expectErr(s ~ "s.circularPattern(p, 2.7, [0, 0]);", Code.type);
+    expectErr(s ~ "s.pattern(p, 2.7, step: [1, 0]);", Code.type);
+    assert(errorIn(s ~ "s.circularPattern(p, 4, [0, 0], angle: 0.deg);").message.canFind("in the same place"));
+    expectOut(s ~ "writeln(s.circularPattern(p, 4, [0, 0]).length, s.pattern(p, 3, step: [1, 0]).length);", "32");
+}

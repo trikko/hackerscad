@@ -655,9 +655,7 @@ final class SketchVal : ObjectVal
                 // s.pattern(entities, n, step:): n - 1 copies, step apart, each point held that far from its own
                 auto x = Args(it, a, "pattern", ["sketch", "entities", "n", "step"]);
                 auto ids = entitiesArg(x, "entities");
-                immutable n = cast(int) x.num("n");
-                if (n < 2 || n > 1000)
-                    throw new HcadError(Code.type, "pattern makes 2 to 1000 (the first is the original)", x.spanOf("n"));
+                immutable n = copiesArg(x, "pattern");
                 auto step = vecOf(x, x.get("step"), x.spanOf("step"));
                 if (step.length == 0)
                     throw new HcadError(Code.type, "a step of zero puts every copy in the same place", x.spanOf("step"));
@@ -686,13 +684,12 @@ final class SketchVal : ObjectVal
                 // as its own, turned by an even share of angle (a full turn: n round it)
                 auto x = Args(it, a, "circularPattern", ["sketch", "entities", "n", "center", "angle"]);
                 auto ids = entitiesArg(x, "entities");
-                immutable n = cast(int) x.num("n");
-                if (n < 2 || n > 1000)
-                    throw new HcadError(Code.type, "circularPattern makes 2 to 1000 (the first is the original)",
-                        x.spanOf("n"));
+                immutable n = copiesArg(x, "circularPattern");
                 immutable c = pointOrNew(x, "center", a.span);
                 import std.math : PI, round;
                 immutable total = x.has("angle") ? x.angle("angle") : 2 * PI;
+                if (abs(total) < 1e-9)
+                    throw new HcadError(Code.type, "an angle of 0 puts every copy in the same place", x.spanOf("angle"));
                 immutable turns = total / (2 * PI);
                 immutable full = abs(turns - round(turns)) < 1e-9;
                 immutable stepAngle = full ? total / n : total / (n - 1);
@@ -1850,6 +1847,16 @@ final class SketchVal : ObjectVal
             if (e.kind == EntityKind.point)
                 r = max(r, at(i).length);
         return r;
+    }
+
+    /// How many a pattern makes, the original counted.
+    int copiesArg(ref Args x, string what)
+    {
+        immutable n = x.num("n");
+        if (!(n >= 2 && n <= 1000 && n == cast(int) n))
+            throw new HcadError(Code.type, what ~ " makes 2 to 1000, a whole number (the first is the original)",
+                x.spanOf("n"));
+        return cast(int) n;
     }
 
     /// One entity, or a list of them (a shape's lines, a polyline's).
