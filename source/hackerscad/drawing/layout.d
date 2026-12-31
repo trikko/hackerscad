@@ -267,21 +267,22 @@ void layout(ref Drawing d, double ax, double ay, double aw, double ah)
     double across(double s) => (left + wFront + right) * s + gap * (2 + (left > 0) + (right > 0));
     double up(double s) => (above + hFront + below + sections) * s + gap * (1 + (above > 0) + (below > 0))
         + gap * (sections > 0 ? 1 : 0) + (sections > 0 ? 8 : 0);
+    // the iso view takes the room left: right of the front column, above the title block
+    double isoAt(double s) => min(s * 0.8, max(0.0, aw - across(s) - 5) / iso, ah * 0.5 / max(isoH, 1e-9));
     double scale = d.scale;
     if (scale <= 0)
     {
+        // a scale that leaves the iso view next to nothing (under a fifth of the others) is too large
         scale = standardScales[$ - 1];
         foreach (s; standardScales)
-            if (across(s) <= aw && up(s) <= ah)
+            if (across(s) <= aw && up(s) <= ah && (iso <= 0 || isoAt(s) >= 0.2 * s))
             {
                 scale = s;
                 break;
             }
         d.scale = scale;
     }
-    // room left for the iso view: right of the front column, above the title block
-    immutable usedW = across(scale);
-    immutable isoScale = iso > 0 ? min(scale * 0.8, max(0.0, aw - usedW - 5) / iso, ah * 0.5 / max(isoH, 1e-9)) : scale;
+    immutable isoScale = iso > 0 ? isoAt(scale) : scale;
     foreach (ref v; d.views)
         if (v.autoPlaced)
             v.scale = v.name == "iso" ? isoScale : scale;
@@ -652,7 +653,8 @@ unittest
     foreach (name; ["front", "top", "right", "iso"])
         d.views ~= View(plate, name, directionOf(name), 1, 0, 0, true);
     auto sh = render(d, k);
-    assert(d.scale == 2, format("%s", d.scale));
+    // at 2:1 the three views fit but nothing is left for the iso one
+    assert(d.scale == 1 && d.views[3].scale == 0.8, format("%s %s", d.scale, d.views[3].scale));
     auto svg = toSvg(sh);
     assert(svg.canFind(">60<") && svg.canFind(">40<") && svg.canFind("2× ⌀6"), svg);
     // the holes are hidden in the front view: dashed lines exist
