@@ -834,6 +834,7 @@ int hc_font_known(const char *font, int style)
 }
 
 static TopoDS_Shape faces_from_loops(const std::vector<TopoDS_Wire> &loops);
+static bool loops_meet(const std::vector<TopoDS_Wire> &loops);
 
 // Shapes made one by one from the separate regions of a profile, fused:
 // where they overlap (grown into each other) they become one.
@@ -995,14 +996,30 @@ hc_shape *hc_profile_round(const hc_shape *s, double r)
         // not round as one
         std::vector<TopoDS_Shape> out;
         for (const TopoDS_Face &face : faces_of(s->shape)) {
+            const TopoDS_Wire outer = BRepTools::OuterWire(face);
             std::vector<TopoDS_Wire> loops;
+            size_t outerAt = 0;
             for (TopExp_Explorer ex(face, TopAbs_WIRE); ex.More(); ex.Next()) {
+                if (ex.Current().IsSame(outer))
+                    outerAt = loops.size();
                 try {
                     loops.push_back(rounded_loop(TopoDS::Wire(ex.Current()), r));
                 } catch (const Standard_Failure &e) {
                     set_error(e.GetMessageString());   // which corner, without the exception's name
                     return (hc_shape *)nullptr;
                 }
+            }
+            // a hole near a corner may now reach past the rounded outline: cut away, what of it lies outside is
+            // nothing (nested as outlines are, it was filled)
+            if (loops.size() > 1 && loops_meet(loops)) {
+                TopoDS_Shape region = faces_from_loops({loops[outerAt]});
+                for (size_t i = 0; i < loops.size(); i++)
+                    if (i != outerAt)
+                        region = BRepAlgoAPI_Cut(region, faces_from_loops({loops[i]})).Shape();
+                ShapeUpgrade_UnifySameDomain unify(region, Standard_True, Standard_True, Standard_False);
+                unify.Build();
+                out.push_back(unify.Shape());
+                continue;
             }
             out.push_back(faces_from_loops(loops));
         }

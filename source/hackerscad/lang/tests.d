@@ -7363,3 +7363,11 @@ unittest
             writeln((region.tiles(kind: "square", size: 12.mm, gap: 1.mm, whole: whole) & circle(d: 3.mm)).area.to!double < 1e-6);`,
         "true\ntrue");
 }
+
+unittest
+{
+    // a hole near a corner that the rounding reaches opens on the outline, it does not fill outside of it
+    expectOut(`auto hole = circle(d: 4.mm).move(x: 17.mm, y: 17.mm);
+        auto want = rect(40.mm, 40.mm, corner: 12.mm) - hole;
+        writeln(abs(((rect(40, 40) - hole).round(12.mm).area - want.area).to!double) < 1e-3);`, "true", "import std.math;");
+}
