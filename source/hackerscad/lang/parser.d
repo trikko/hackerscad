@@ -162,7 +162,7 @@ struct Parser
             {
                 auto u = node!Unittest(cur.span);
                 advance();
-                u.body = parseBlock();
+                u.body = inside(false, false, parseBlock());
                 return u;
             }
         case Tok.kwStruct:
@@ -368,7 +368,7 @@ struct Parser
                 expect(Tok.lparen, "'(' after while");
                 w.cond = parseExpr();
                 expect(Tok.rparen, "')'");
-                w.body = parseStatement();
+                w.body = inside(true, true, parseStatement());
                 return w;
             }
         case Tok.kwReturn:
@@ -381,10 +381,14 @@ struct Parser
                 return r;
             }
         case Tok.kwBreak:
+            if (!canBreak)
+                error("break outside a loop or a switch: return ends a function");
             advance();
             expect(Tok.semicolon, "';' after break");
             return node!Break(span);
         case Tok.kwContinue:
+            if (!canContinue)
+                error("continue outside a loop");
             advance();
             expect(Tok.semicolon, "';' after continue");
             return node!Continue(span);
@@ -470,7 +474,7 @@ struct Parser
             expect(Tok.semicolon, "';' after function expression");
         }
         else
-            f.body = parseBlock();
+            f.body = inside(false, false, parseBlock());
         return f;
     }
 
@@ -565,7 +569,7 @@ struct Parser
             f.hi = parseExpr();
         }
         expect(Tok.rparen, "')'");
-        f.body = parseStatement();
+        f.body = inside(true, true, parseStatement());
         return f;
     }
 
@@ -582,7 +586,7 @@ struct Parser
         if (kind != Tok.rparen)
             f.step = parseExpr();
         expect(Tok.rparen, "')'");
-        f.body = parseStatement();
+        f.body = inside(true, true, parseStatement());
         return f;
     }
 
@@ -612,7 +616,7 @@ struct Parser
             {
                 if (kind == Tok.eof)
                     error("unterminated switch");
-                body ~= parseStatement();
+                body ~= inside(true, canContinue, parseStatement());
             }
             s.caseValues ~= values;
             s.caseBodies ~= body;
@@ -626,6 +630,23 @@ struct Parser
     /// model, low enough that the parser's own recursion stays on the stack.
     enum maxNesting = 2000;
     uint nesting;
+    /// Whether break and continue have something to leave here: outside a loop they would end the function,
+    /// or a unittest with its checks left out, without a word.
+    private bool canBreak, canContinue;
+
+    /// A statement (or a function's block) where break and continue mean something, or do not.
+    private T inside(T)(bool breaks, bool continues, lazy T body)
+    {
+        immutable outerBreak = canBreak, outerContinue = canContinue;
+        canBreak = breaks;
+        canContinue = continues;
+        scope (exit)
+        {
+            canBreak = outerBreak;
+            canContinue = outerContinue;
+        }
+        return body;
+    }
 
     /// One level deeper in an expression: before every call that leads back to itself.
     void deeper()
@@ -1009,7 +1030,7 @@ struct Parser
                     if (accept(Tok.arrow))
                         l.exprBody = parseAssignExpr();
                     else
-                        l.blockBody = parseBlock();
+                        l.blockBody = inside(false, false, parseBlock());
                     return l;
                 }
                 advance();

@@ -7543,3 +7543,16 @@ unittest
         assert(errorIn("int n = " ~ v ~ ";").message.canFind("too large for an exact integer"), v);
     expectOut("int n = 1e15; writeln(n);", "1000000000000000");
 }
+
+unittest
+{
+    // break and continue outside a loop: said where they are (they ended the unittest, its checks left out)
+    foreach (code; ["break; assert(false);", "if (true) { continue; }", "switch (1) { case 1: continue; default: }",
+        "foreach (i; 0 .. 2) { auto f = (int x) { break; }; }", "foreach (i; 0 .. 2) { void f() { continue; } }"])
+    {
+        auto e = errorIn(code);
+        assert(e.code == Code.syntax && e.message.canFind("outside a loop") && e.span.line == 3, code ~ ": " ~ e.message);
+    }
+    expectOut("foreach (i; 0 .. 9) { switch (i) { case 1: continue; case 5: break; default: write(i); } "
+        ~ "if (i == 6) break; } while (true) { if (true) { break; } } for (;;) break;", "02346");
+}
