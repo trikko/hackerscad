@@ -2084,18 +2084,18 @@ static double quick_volume(const TopoDS_Shape &s)
 }
 
 // One face's part of a solid's volume: the volume of the cone from `apex` to the face, signed by the face's
-// orientation, to a relative 1e-3; over every face of a solid, with the same apex, they add up to its
+// orientation, to a relative `accuracy`; over every face of a solid, with the same apex, they add up to its
 // volume (VolumeProperties takes an apex of its own for each shape it is given, so its volumes of single
 // faces do not add up)
-static double face_volume_term(const TopoDS_Face &f, const gp_Pnt &apex)
+static double face_volume_term(const TopoDS_Face &f, const gp_Pnt &apex, double accuracy = 1e-3)
 {
     BRepGProp_Face bf(f);
     if (!TopoDS_Iterator(f).More()) {
-        BRepGProp_Vinert v(bf, apex, 1e-3);
+        BRepGProp_Vinert v(bf, apex, accuracy);
         return v.Mass();
     }
     BRepGProp_Domain bd(f);
-    BRepGProp_Vinert v(bf, bd, apex, 1e-3);
+    BRepGProp_Vinert v(bf, bd, apex, accuracy);
     return v.Mass();
 }
 
@@ -2112,6 +2112,28 @@ static bool vertices_centre(const TopoDS_Shape &s, gp_Pnt &centre)
     sum.Divide(n);
     centre = gp_Pnt(sum);
     return true;
+}
+
+// The volume BRepGProp::VolumeProperties gives (the same to the last bit: the same faces, apex and order of the
+// sum), its faces integrated on every core
+static double volume_by_faces(const TopoDS_Shape &s, double accuracy)
+{
+    gp_Pnt apex;
+    if (!vertices_centre(s, apex)) {
+        GProp_GProps p;
+        BRepGProp::VolumeProperties(s, p, accuracy);
+        return p.Mass();
+    }
+    std::vector<TopoDS_Face> faces;
+    for (TopExp_Explorer x(s, TopAbs_FACE); x.More(); x.Next())
+        faces.push_back(TopoDS::Face(x.Current()));
+    std::vector<double> terms(faces.size());
+    OSD_Parallel::For(0, (int)faces.size(), [&](int i) { terms[i] = face_volume_term(faces[i], apex, accuracy); },
+                      faces.size() < 4);
+    double volume = 0;
+    for (double t : terms)
+        volume += t;
+    return volume;
 }
 
 // Twice the area of a flat face bounded by lines and arcs, as a vector along its outward normal, and a point
@@ -3178,7 +3200,8 @@ int hc_face_info(const hc_shape *s, int index, double out[8])
 // as cheap as one validity check per feature.
 static void require_valid(const TopoDS_Shape &r, const char *what)
 {
-    if (r.IsNull() || !BRepCheck_Analyzer(r).IsValid())
+    // on every core, as hc_is_valid
+    if (r.IsNull() || !BRepCheck_Analyzer(r, Standard_True, Standard_True).IsValid())
         throw Standard_Failure(what);
 }
 
@@ -5787,8 +5810,7 @@ double hc_volume(const hc_shape *s)
             if (wires > 50)
                 return quick_volume(s->shape);
         }
-        GProp_GProps p;
-        BRepGProp::VolumeProperties(s->shape, p, mass_accuracy);
+        const double whole = volume_by_faces(s->shape, mass_accuracy);
         // WORKAROUND (OCCT 7.9, BRepGProp): on freeform faces swept from a
         // smooth outline the adaptive integration can be far off (a hook
         // made of a smooth polygon extruded: 18300 mm³ for 10500, a smooth C:
@@ -5801,10 +5823,10 @@ double hc_volume(const hc_shape *s)
             any = BRepAdaptor_Surface(TopoDS::Face(ex.Current()), Standard_False).GetType() == GeomAbs_SurfaceOfExtrusion;
         if (any && workaround(HC_WORKAROUND_MESH_VOLUME)) {
             const double m = mesh_volume(s->shape);
-            if (m > 0 && std::abs(m - p.Mass()) > 0.01 * m)
+            if (m > 0 && std::abs(m - whole) > 0.01 * m)
                 return m;
         }
-        return p.Mass();
+        return whole;
     });
 }
 
@@ -6298,12 +6320,19 @@ static hc_mesh *tessellate_once(const hc_shape *s, double linear_deflection, dou
         // the triangles of each face come from these faces: itself, or the
         // pieces it is divided into when the mesher got it wrong
         std::vector<std::vector<TopoDS_Face>> pieces(faces.Extent());
-        std::vector<int> bad;
+        std::vector<int> bad, looked;
         for (int f = 1; f <= faces.Extent(); f++) {
             pieces[f - 1] = {TopoDS::Face(faces(f))};
-            if (!isPlain[f - 1] && meshed_badly(TopoDS::Face(faces(f))))
-                bad.push_back(f);
+            if (!isPlain[f - 1])
+                looked.push_back(f);
         }
+        // (each face's area measured on its own: on every core)
+        std::vector<char> wrongly(looked.size());
+        OSD_Parallel::For(0, (int)looked.size(), [&](int i) { wrongly[i] = meshed_badly(TopoDS::Face(faces(looked[i]))); },
+                          !parallel || looked.size() < 4);
+        for (size_t i = 0; i < looked.size(); i++)
+            if (wrongly[i])
+                bad.push_back(looked[i]);
         // WORKAROUND (see meshed_badly): the faces meshed wrong are divided,
         // in smaller pieces at each try, and the whole solid meshed again:
         // through one context, the edges they share with their neighbours
