@@ -20,6 +20,20 @@ class MeshFormatException : Exception
     }
 }
 
+/// The most vertices read from a file, and parts placed in one: a small file
+/// whose parts repeat each other, and those others again, asks for billions
+/// (far more than any kernel could take as a solid).
+private enum size_t maxVertices = 50_000_000, maxPlaced = 100_000;
+
+/// ditto
+private void checkSize(size_t vertices, size_t placed)
+{
+    if (vertices > maxVertices)
+        throw new MeshFormatException(format("the file has more than %s million vertices", maxVertices / 1_000_000));
+    if (placed > maxPlaced)
+        throw new MeshFormatException(format("the file places more than %s parts", maxPlaced));
+}
+
 /// STL: binary when the size matches the triangle count, ASCII otherwise.
 Mesh readStl(const(ubyte)[] data)
 {
@@ -360,11 +374,13 @@ Mesh read3mf(const(ubyte)[] data)
     // the whole XML again for each (18 objects: 710 ms, 160 ms read once)
     typeof(xmlTags(""))[string] tagsOf;
     size_t[string][string] objectAt;
+    size_t placed;
     // adds object `id` of model part `path`, placed by the row-major 4x3 matrix `tr`
     void add(string path, string id, const double[12] tr, int depth)
     {
         if (depth > 16)
             throw new MeshFormatException("3MF components nest too deeply");
+        checkSize(result.verts.length / 3, ++placed);
         if (path !in tagsOf)
         {
             auto all = xmlTags(part(path));
@@ -582,9 +598,12 @@ private Mesh gltfMesh(const(char)[] text, const(ubyte)[] bin, const(ubyte)[] del
         if (size == 0)
             throw new MeshFormatException("unknown glTF component type " ~ ct.to!string);
         immutable normalized = j.has("normalized") && j["normalized"].isBool && j["normalized"].get!bool;
-        auto r = new double[n * width];
+        // the room for them only once they are known to be there: the count is the file's own word
+        checkSize(n / 3, 0);   // indices too: six or so per vertex
+        double[] r;
         if (!j.has("bufferView"))
         {
+            r = new double[n * width];
             r[] = 0;   // all zero, as the spec has it
             return r;
         }
@@ -594,6 +613,7 @@ private Mesh gltfMesh(const(char)[] text, const(ubyte)[] bin, const(ubyte)[] del
         immutable stride = whole(v, "byteStride") > 0 ? whole(v, "byteStride") : size * width;
         if (n && (start > data.length || (n - 1) * stride + size * width > data.length - start))
             throw new MeshFormatException("glTF accessor reaches past its buffer");
+        r = new double[n * width];
         foreach (e; 0 .. n)
             foreach (c; 0 .. width)
             {
@@ -685,10 +705,12 @@ private Mesh gltfMesh(const(char)[] text, const(ubyte)[] bin, const(ubyte)[] del
 
     // the nodes' tree from the scene's roots, each node's transform after its parent's
     auto nodes = list(g, "nodes");
+    size_t placed;
     void addNode(size_t n, const double[16] parent, int depth)
     {
         if (depth > 64)
             throw new MeshFormatException("glTF nodes nest too deeply (or in a loop)");
+        checkSize(result.verts.length / 3, ++placed);
         auto j = nodes[n];
         double[16] local = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
         if (j.has("matrix") && j["matrix"].isArray && j["matrix"].length == 16)
@@ -1166,6 +1188,24 @@ unittest
     assert(readGltf(format(gltf, 3, "")).vertexCount == 3);
     assertThrown!MeshFormatException(readGltf(format(gltf, -1, "")));
     assertThrown!MeshFormatException(readGltf(format(gltf, 3, `, "byteOffset": -8`)));
+    // nor is room made for a count the file does not hold, there or with no buffer at all
+    assertThrown!MeshFormatException(readGltf(format(gltf, uint.max, "")));
+    assertThrown!MeshFormatException(readGltf(`{"accessors": [{"componentType": 5126, "count": 4294967295, "type": "VEC3"}], `
+        ~ `"meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}]}`));
+}
+
+unittest
+{
+    // nodes that hold the next one twice, forty deep: a trillion of them, refused instead of walked
+    import std.array : join;
+    import std.exception : collectException;
+    import std.algorithm : canFind;
+    string[] nodes;
+    foreach (i; 0 .. 40)
+        nodes ~= format(`{"children": [%s, %s]}`, i + 1, i + 1);
+    auto e = collectException!MeshFormatException(readGltf(`{"scenes": [{"nodes": [0]}], "nodes": [` ~ nodes.join(",")
+        ~ `, {}]}`));
+    assert(e !is null && e.msg.canFind("places more than"));
 }
 
 unittest
@@ -1204,6 +1244,17 @@ unittest
     assert(two.triangleCount == 24 && isClose(two.welded.volume, 2), format("%s", two.welded.volume));
     // an index below 0 is no vertex
     assertThrown!MeshFormatException(read3mf(pack(head ~ cube("-1") ~ `</resources><build><item objectid="1"/></build></model>`)));
+
+    // components of components, ten each, fifteen deep: refused instead of placed one by one
+    string nested = `<object id="1" type="model"><mesh><vertices/></mesh></object>`;
+    foreach (i; 2 .. 16)
+    {
+        nested ~= format(`<object id="%s" type="model"><components>`, i);
+        foreach (_; 0 .. 10)
+            nested ~= format(`<component objectid="%s"/>`, i - 1);
+        nested ~= `</components></object>`;
+    }
+    assertThrown!MeshFormatException(read3mf(pack(head ~ nested ~ `</resources><build><item objectid="15"/></build></model>`)));
 
     // a zip entry unpacks only to the size its header gives, and to no more than the limit
     import std.zlib : compress;
