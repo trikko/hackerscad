@@ -7438,3 +7438,17 @@ unittest
         assert(0, d.message);
     assert(r.log[0].text == "2 8875 0 mm^3", r.log[0].text);
 }
+
+unittest
+{
+    // a coloured profile stays on the face it was drawn on (it fell to XY: the boss was lost inside the box), and
+    // a coloured surface is still one
+    expectOut(q{
+        auto b = box(20, 20, 20);
+        auto s = b.sketch(faces.top);
+        s.circle(s.point(0, 0, fixed: true), r: 3.mm);
+        writeln((b + s.profile.color("red").extrude(5)).volume == (b + s.profile.extrude(5)).volume);
+        writeln(s.profile.color("red").bbox.min.z);
+        Surface flat = box(5, 5, 5).removeFaces(faces.top, open: true).color("red");
+    }, "true\n20 mm");
+}

@@ -714,14 +714,7 @@ private void installGeometry(Interp it, Env env, void delegate(string, BuiltinIm
     def("color", (ref CallArgs a) {
         auto x = Args(it, a, "color", ["solid", "color", "alpha"]);
         auto s = x.solid("solid");
-        auto r = new SolidVal(s.brep, s.origin);
-        r.creators = s.creators;
-        r.tags = s.tags;
-        r.faceTags = s.faceTags;
-        r.anchors = s.anchors;
-        r.edgeTags = s.edgeTags;
-        r.flat = s.flat;
-        r.path = s.path;
+        auto r = copySolid(s);
         r.rgb = colorOf(x.get("color"), x.spanOf("color"));
         if (x.has("alpha"))
             r.rgb = withAlpha(r.rgb, x.num("alpha"));
