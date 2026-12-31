@@ -1307,15 +1307,15 @@ mixin template ControlMethods()
                     return reply(JValue.init, "the model has no file yet: pass path");
                 if (target != path && exists(target) && !p.safe!bool("force").or(false))
                     return reply(JValue.init, target ~ " exists: pass force: true to overwrite it (ask the user first)");
+                import hackerscad.tool.files : writeWhole;
                 try
-                    write(target, text());
+                    writeWhole(target, text());
                 catch (Exception e)
                     return reply(JValue.init, "cannot save: " ~ e.msg);
                 path = target;
                 noFile = false;
                 diskTime = mtimeOf(path);
-                modified = false;
-                updateTitle();
+                markSaved();
                 note("saved " ~ path);
                 return reply(state(), null);
             }

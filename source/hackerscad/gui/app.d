@@ -7141,15 +7141,19 @@ private:
 
     void save() => saveThen(null);
 
-    /// Saves (asking for a name when the file has none), then runs `then`. `named`: the name was just chosen
-    /// in the dialog, untitled.hcad too
-    void saveThen(void delegate() then, bool named = false)
+    /// Saves (asking for a name when the file has none), then runs `then`. `named`: the file just
+    /// chosen in the dialog, untitled.hcad too
+    void saveThen(void delegate() then, string named = null)
     {
-        if (!named && fileless)
+        import hackerscad.tool.files : writeWhole;
+        if (named is null && fileless)
             return saveAs(then);
         try
         {
-            write(path, text());
+            // the window follows the new name once the file is there
+            writeWhole(named !is null ? named : path, text());
+            if (named !is null)
+                path = named;
             noFile = false;
             diskTime = mtimeOf(path);
             markSaved();
@@ -7180,8 +7184,9 @@ private:
                 auto f = d.saveFinish(res);
                 if (f is null)
                     return;
-                path = f.getPath();
-                saveThen(then, true);
+                if (f.getPath().length == 0)
+                    return note("cannot save there: not a folder of this computer");
+                saveThen(then, f.getPath());
             }
             catch (ErrorWrap)
             {

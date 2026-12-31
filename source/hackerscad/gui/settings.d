@@ -4,7 +4,7 @@
 /// %APPDATA%\hackerscad on Windows.
 module hackerscad.gui.settings;
 
-import std.file : mkdirRecurse, readText, write;
+import std.file : mkdirRecurse, readText;
 import djson;
 import std.path : buildPath, dirName;
 import std.process : environment;
@@ -58,7 +58,8 @@ void setSetting(string key, string value)
     try
     {
         mkdirRecurse(dirName(settingsFile()));
-        write(settingsFile(), j.toJSON(true) ~ "\n");
+        import hackerscad.tool.files : writeWhole;
+        writeWhole(settingsFile(), j.toJSON(true) ~ "\n");
     }
     catch (Exception)
     {
