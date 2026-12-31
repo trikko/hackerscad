@@ -142,24 +142,19 @@ string openness(const Mesh m, out bool mendable)
     import std.format : format;
     import std.algorithm : sort;
 
-    uint[ulong] uses;   // undirected edges: how many triangles
+    auto edges = EdgeTriangles(m);
     uint[3][] faces;    // each triangle's vertices, sorted, to find the doubled
     foreach (t; 0 .. m.triangleCount)
     {
         uint[3] v = [m.tris[t * 3], m.tris[t * 3 + 1], m.tris[t * 3 + 2]];
-        foreach (k; 0 .. 3)
-        {
-            immutable a = v[k], b = v[(k + 1) % 3];
-            uses[a < b ? cast(ulong) a << 32 | b : cast(ulong) b << 32 | a]++;
-        }
         v[].sort;
         faces ~= v;
     }
     size_t holes, touching, doubled;
-    foreach (n; uses)
-        if (n == 1)
+    foreach (e; 0 .. edges.length)
+        if (edges[e].length == 1)
             holes++;
-        else if (n > 2)
+        else if (edges[e].length > 2)
             touching++;
     faces.sort;
     foreach (i; 1 .. faces.length)

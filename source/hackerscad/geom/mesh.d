@@ -5,6 +5,101 @@ import std.algorithm.mutation : swap;
 
 private long[3] to3(long[] a) => [a[0], a[1], a[2]];
 
+/// Which vertex is in a cell of a grid. In flat memory, with nothing for the
+/// collector to follow: a list for each vertex, in an associative array, made
+/// it take most of the time on a mesh of a million triangles.
+private struct CellTable
+{
+    private long[3][] keys;
+    private uint[] ids;   /// the cell's vertex + 1; 0: a free slot
+
+    /// Room for `n` cells, before the first is added.
+    void reserve(size_t n)
+    {
+        size_t size = 16;
+        while (size < n + n / 2)
+            size *= 2;
+        keys = new long[3][size];
+        ids = new uint[size];
+    }
+
+    private size_t slot(ref const long[3] key) const
+    {
+        ulong h;
+        static foreach (i; 0 .. 3)
+        {
+            h = (h ^ cast(ulong) key[i]) * 0x9E37_79B9_7F4A_7C15UL;
+            h ^= h >> 32;
+        }
+        size_t i = h & (ids.length - 1);
+        while (ids[i] && keys[i] != key)
+            i = (i + 1) & (ids.length - 1);
+        return i;
+    }
+
+    /// The vertex in the cell, or -1.
+    long find(ref const long[3] key) const => cast(long) ids[slot(key)] - 1;
+
+    void add(ref const long[3] key, uint id)
+    {
+        immutable i = slot(key);
+        keys[i] = key;
+        ids[i] = id + 1;
+    }
+}
+
+/// The triangles on each edge of a mesh, whichever way they run along it, in
+/// their order. In flat memory, as CellTable.
+struct EdgeTriangles
+{
+    private uint[] tris;     /// edge after edge
+    private uint[] start;    /// edge e: tris[start[e] .. start[e + 1]]
+    private uint[] edgeOf;   /// of each triangle's three sides
+
+    this(const Mesh m)
+    {
+        auto keys = new ulong[m.tris.length / 3 * 3];
+        tris = new uint[keys.length];
+        foreach (i; 0 .. keys.length)
+        {
+            immutable a = m.tris[i], b = m.tris[i % 3 == 2 ? i - 2 : i + 1];
+            keys[i] = a < b ? cast(ulong) a << 32 | b : cast(ulong) b << 32 | a;
+            tris[i] = cast(uint) i;
+        }
+        sortKeys(keys, tris);
+        edgeOf = new uint[keys.length];
+        foreach (i, ref side; tris)
+        {
+            if (i == 0 || keys[i] != keys[i - 1])
+                start ~= cast(uint) i;
+            edgeOf[side] = cast(uint) start.length - 1;
+            side /= 3;
+        }
+        start ~= cast(uint) keys.length;
+    }
+
+    /// How many edges there are.
+    size_t length() const => start.length - 1;
+
+    /// The triangles on edge `e`.
+    const(uint)[] opIndex(size_t e) const => tris[start[e] .. start[e + 1]];
+
+    /// The triangles on side `k` of triangle `t` (from its corner k to the next), `t` among them.
+    const(uint)[] across(size_t t, size_t k) const => this[edgeOf[3 * t + k]];
+}
+
+unittest
+{
+    // two triangles on the edge 1-2, run along both ways, and a third one on it
+    Mesh m;
+    m.tris = [0, 1, 2, 2, 1, 3, 1, 2, 4];
+    auto e = EdgeTriangles(m);
+    assert(e.length == 7);
+    assert(e.across(0, 1) == [0, 1, 2] && e.across(1, 0) == [0, 1, 2] && e.across(2, 0) == [0, 1, 2]);
+    assert(e.across(1, 1) == [1] && e.across(0, 0) == [0]);
+    assert(EdgeTriangles(Mesh.init).length == 0);
+}
+
 /// Indexed triangle mesh, the common currency between kernels, exporters and
 /// the viewport.
 struct Mesh
@@ -37,7 +132,8 @@ struct Mesh
 
         // a grid of cells `tolerance` wide: two points a hair apart may fall in
         // cells side by side, so the cells round a point are searched too
-        uint[][long[3]] cells;
+        CellTable cells;
+        cells.reserve(vertexCount);
         auto remap = new uint[vertexCount];
         Mesh r;
         foreach (i; 0 .. vertexCount)
@@ -45,9 +141,9 @@ struct Mesh
             float[3] p3 = verts[i * 3 .. i * 3 + 3];
             long[3] key = [lround(p3[0] / tolerance), lround(p3[1] / tolerance), lround(p3[2] / tolerance)];
             long found = -1;
-            if (auto p = key in cells)
-                found = (*p)[0];
-            else
+            // one vertex at most in a cell: a second one there is the first
+            found = cells.find(key);
+            if (found < 0)
                 foreach (dx; -1 .. 2)
                     foreach (dy; -1 .. 2)
                         foreach (dz; -1 .. 2)
@@ -55,17 +151,16 @@ struct Mesh
                             {
                                 // a static array: a [..] literal is a new one on the collector at each of the 27
                                 immutable long[3] near = [key[0] + dx, key[1] + dy, key[2] + dz];
-                                if (auto p = near in cells)
-                                    foreach (id; *p)
-                                        if (found < 0 && (r.vertex(id) - Vec3(p3[0], p3[1], p3[2])).length <= tolerance)
-                                            found = id;
+                                immutable id = cells.find(near);
+                                if (id >= 0 && (r.vertex(id) - Vec3(p3[0], p3[1], p3[2])).length <= tolerance)
+                                    found = id;
                             }
             if (found >= 0)
                 remap[i] = cast(uint) found;
             else
             {
                 immutable id = cast(uint) r.vertexCount;
-                cells[key] ~= id;
+                cells.add(key, id);
                 r.verts ~= p3[];
                 remap[i] = id;
             }

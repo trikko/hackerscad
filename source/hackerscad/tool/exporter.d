@@ -54,22 +54,11 @@ struct EdgeFaults
 /// ditto
 EdgeFaults edgeFaults(const Mesh m)
 {
-    uint[ulong] uses;
-    foreach (t; 0 .. m.tris.length / 3)
-        foreach (i; 0 .. 3)
-        {
-            uint a = m.tris[t * 3 + i], b = m.tris[t * 3 + (i + 1) % 3];
-            if (a > b)
-            {
-                immutable c = a;
-                a = b;
-                b = c;
-            }
-            uses[(cast(ulong) a << 32) | b]++;
-        }
+    auto edges = EdgeTriangles(m);
     EdgeFaults f;
-    foreach (c; uses)
+    foreach (e; 0 .. edges.length)
     {
+        immutable c = edges[e].length;
         f.open += c == 1;
         f.crowded += c > 2;
     }

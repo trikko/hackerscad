@@ -300,11 +300,7 @@ Patch[] patches(const Mesh input, const Mesh b, double tol, double minArea)
         far[t] = d > tol;
     }
     // neighbours across shared edges
-    uint[][ulong] edgeTris;
-    static ulong key(uint x, uint y) => x < y ? (cast(ulong) x << 32 | y) : (cast(ulong) y << 32 | x);
-    foreach (t; 0 .. n)
-        foreach (k; 0 .. 3)
-            edgeTris[key(a.tris[3 * t + k], a.tris[3 * t + (k + 1) % 3])] ~= cast(uint) t;
+    auto edgeTris = EdgeTriangles(a);
     auto seen = new bool[n];
     Patch[] r;
     foreach (s; 0 .. n)
@@ -336,7 +332,7 @@ Patch[] patches(const Mesh input, const Mesh b, double tol, double minArea)
                 p.hi = Vec3(max(p.hi.x, q.x), max(p.hi.y, q.y), max(p.hi.z, q.z));
             }
             foreach (k; 0 .. 3)
-                foreach (u; edgeTris.get(key(a.tris[3 * t + k], a.tris[3 * t + (k + 1) % 3]), null))
+                foreach (u; edgeTris.across(t, k))
                     if (far[u] && !seen[u])
                     {
                         seen[u] = true;

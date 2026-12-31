@@ -102,11 +102,7 @@ Analysis analyse(const Mesh input)
         area[t] = cr.length / 2;
         normal[t] = area[t] > 0 ? cr / (2 * area[t]) : Vec3(0, 0, 0);
     }
-    uint[][ulong] edgeTris;
-    static ulong key(uint a, uint b) => a < b ? (cast(ulong) a << 32 | b) : (cast(ulong) b << 32 | a);
-    foreach (t; 0 .. nt)
-        foreach (k; 0 .. 3)
-            edgeTris[key(m.tris[3 * t + k], m.tris[3 * t + (k + 1) % 3])] ~= cast(uint) t;
+    auto edgeTris = EdgeTriangles(m);
 
     // regions: triangles joined across edges that do not fold sharply (35°)
     immutable smooth = cos(35 * PI / 180), flat = cos(0.5 * PI / 180);
@@ -125,7 +121,7 @@ Analysis analyse(const Mesh input)
             stack = stack[0 .. $ - 1];
             foreach (k; 0 .. 3)
             {
-                auto other = edgeTris.get(key(m.tris[3 * t + k], m.tris[3 * t + (k + 1) % 3]), null);
+                auto other = edgeTris.across(t, k);
                 if (other.length != 2)
                     continue;   // an open or non-manifold edge stops a region
                 immutable u = other[0] == t ? other[1] : other[0];
@@ -164,7 +160,7 @@ Analysis analyse(const Mesh input)
                 group ~= t;
                 foreach (k; 0 .. 3)
                 {
-                    auto other = edgeTris.get(key(m.tris[3 * t + k], m.tris[3 * t + (k + 1) % 3]), null);
+                    auto other = edgeTris.across(t, k);
                     if (other.length != 2)
                         continue;
                     immutable u = other[0] == t ? other[1] : other[0];
@@ -254,9 +250,8 @@ Analysis analyse(const Mesh input)
 /// lies within 0.1 mm of the part's plane; `plane` is it, fitted. Empty when
 /// none is. The largest triangles are tried as seeds first.
 private uint[] nearlyFlat(const Mesh m, const uint[] tris, const Vec3[] normal, const double[] area,
-    const uint[][ulong] edgeTris, out Feature plane)
+    const EdgeTriangles edgeTris, out Feature plane)
 {
-    static ulong key(uint a, uint b) => a < b ? (cast(ulong) a << 32 | b) : (cast(ulong) b << 32 | a);
     immutable near = cos(3 * PI / 180);
     bool[uint] inSet, used;
     foreach (t; tris)
@@ -283,7 +278,7 @@ private uint[] nearlyFlat(const Mesh m, const uint[] tris, const Vec3[] normal, 
             group ~= t;
             foreach (k; 0 .. 3)
             {
-                auto other = edgeTris.get(key(m.tris[3 * t + k], m.tris[3 * t + (k + 1) % 3]), null);
+                auto other = edgeTris.across(t, k);
                 if (other.length != 2)
                     continue;
                 immutable u = other[0] == t ? other[1] : other[0];
@@ -336,7 +331,7 @@ private uint[] nearlyFlat(const Mesh m, const uint[] tris, const Vec3[] normal, 
             foreach (t; group)
                 foreach (k; 0 .. 3)
                 {
-                    auto other = edgeTris.get(key(m.tris[3 * t + k], m.tris[3 * t + (k + 1) % 3]), null);
+                    auto other = edgeTris.across(t, k);
                     if (other.length != 2)
                         continue;
                     immutable u = other[0] == t ? other[1] : other[0];
