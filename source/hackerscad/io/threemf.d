@@ -69,8 +69,13 @@ private string modelXml(const Part[] parts, string assembly)
     o ~= "  </basematerials>\n";
     foreach (i, p; parts)
     {
-        o.formattedWrite("  <object id=\"%d\" name=\"%s\" type=\"model\" pid=\"1\" pindex=\"%d\">\n   <mesh>\n    <vertices>\n",
+        o.formattedWrite("  <object id=\"%d\" name=\"%s\" type=\"model\" pid=\"1\" pindex=\"%d\">\n",
             i + 2, xmlEscape(p.name), i);
+        // before the mesh: the core schema fixes the order
+        if (p.tags.length)
+            o.formattedWrite("   <metadatagroup>\n    <metadata name=\"hackerscad:tags\">%s</metadata>\n   </metadatagroup>\n",
+                xmlEscape(p.tags.join("; ")));
+        o ~= "   <mesh>\n    <vertices>\n";
         foreach (v; 0 .. p.mesh.vertexCount)
             o.formattedWrite("     <vertex x=\"%.6g\" y=\"%.6g\" z=\"%.6g\"/>\n",
                 p.mesh.verts[v * 3], p.mesh.verts[v * 3 + 1], p.mesh.verts[v * 3 + 2]);
@@ -80,11 +85,7 @@ private string modelXml(const Part[] parts, string assembly)
                 p.mesh.tris[t * 3], p.mesh.tris[t * 3 + 1], p.mesh.tris[t * 3 + 2]);
         o ~= "    </triangles>\n";
         sets(o, p);
-        o ~= "   </mesh>\n";
-        if (p.tags.length)
-            o.formattedWrite("   <metadatagroup>\n    <metadata name=\"hackerscad:tags\">%s</metadata>\n   </metadatagroup>\n",
-                xmlEscape(p.tags.join("; ")));
-        o ~= "  </object>\n";
+        o ~= "   </mesh>\n  </object>\n";
     }
     if (assembly.length)
     {
@@ -141,6 +142,7 @@ private string xmlEscape(string s)
 unittest
 {
     import std.algorithm : canFind;
+    import std.string : indexOf;
 
     Mesh m;
     m.verts = [0, 0, 0, 1, 0, 0, 0, 1, 0];
@@ -161,6 +163,7 @@ unittest
     assert(tagged.canFind(`<t:triangleset name="lid" identifier="tag0">`) && tagged.canFind(`startindex="1" endindex="2"`));
     assert(tagged.canFind(`<t:triangleset name="wall"`) && tagged.canFind(`<metadata name="hackerscad:tags">body</metadata>`));
     assert(model.canFind(`displaycolor="#FF8800"`));
+    assert(tagged.indexOf("</metadatagroup>") < tagged.indexOf("<mesh>"), tagged);
 
     // one object of two pieces: the build holds the assembly only
     auto one = cast(string) new ZipArchive(to3mf([Part("a", m), Part("b", m)], "clip"))
