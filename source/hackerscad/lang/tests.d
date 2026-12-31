@@ -7411,3 +7411,30 @@ unittest
         writeln(h.length > 250, " ", h.length < 1000);`, "true true");
     assert(MonoTime.currTime - start < 10.seconds);
 }
+
+unittest
+{
+    // a mesh of separate bodies is one solid for each, a cavity part of the body it lies in
+    import hackerscad.geom.mesh : Mesh;
+    import hackerscad.io.stl : toStl;
+    auto dir = buildPath(tempDir, "hcad-mesh-bodies");
+    mkdirRecurse(dir);
+    scope (exit)
+        rmdirRecurse(dir);
+    if (kernel is null)
+        kernel = new OcctKernel;
+    auto hollow = kernel.boolean(kernel.box(20, 20, 20), kernel.translate(kernel.box(5, 5, 5), Vec3(0, 0, 8)), BoolOp.cut);
+    auto both = kernel.boolean(hollow, kernel.translate(kernel.box(10, 10, 10), Vec3(50, 0, 0)), BoolOp.fuse);
+    write(buildPath(dir, "both.stl"), toStl(kernel.tessellate(both, 0.02, 0.3)));
+    auto it = make();
+    it.root = dir;
+    auto r = it.runSource(`@part Solid p()
+        {
+            auto m = load("both.stl");
+            writeln(m.pieces.length, " ", round(m.volume.to!double), " ", (m & box(4, 4, 4).move(z: 8.5.mm)).volume);
+            return m;
+        }`, buildPath(dir, "both.hcad"));
+    foreach (d; r.diagnostics)
+        assert(0, d.message);
+    assert(r.log[0].text == "2 8875 0 mm^3", r.log[0].text);
+}

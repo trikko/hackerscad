@@ -6933,6 +6933,94 @@ static TopoDS_Shape grouped_shell_from_mesh(const float *verts, int nverts, cons
     return fail(12);
 }
 
+// A solid of one shell with every face of a mesh in it, as one solid per body of the mesh: the faces joined by
+// edges make a shell each, those turned inwards the cavities of the body they lie in. As it is when the mesh is
+// one body, or when bodies may run into each other (their boxes meet) or a cavity lies in none: what they
+// enclose is not to be told from their shells, and it is reported as no valid solid.
+static TopoDS_Shape bodies_of(const TopoDS_Shape &solid)
+{
+    TopTools_IndexedDataMapOfShapeListOfShape edgeFaces;
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(solid, TopAbs_FACE, faces);
+    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, edgeFaces);
+    std::vector<int> root(faces.Extent() + 1);
+    for (size_t i = 0; i < root.size(); i++)
+        root[i] = (int)i;
+    auto find = [&](int i) {
+        while (root[i] != i)
+            i = root[i] = root[root[i]];
+        return i;
+    };
+    for (int e = 1; e <= edgeFaces.Extent(); e++) {
+        int first = 0;
+        for (TopTools_ListOfShape::Iterator it(edgeFaces(e)); it.More(); it.Next()) {
+            const int f = find(faces.FindIndex(it.Value()));
+            if (first)
+                root[f] = find(first);
+            else
+                first = f;
+        }
+    }
+    BRep_Builder builder;
+    struct Part {
+        TopoDS_Shell shell;
+        Bnd_Box box;
+        double volume = 0;
+        TopoDS_Solid body;
+    };
+    std::map<int, Part> parts;
+    // the faces turned as the solid has them
+    for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+        Part &p = parts[find(faces.FindIndex(f.Current()))];
+        if (p.shell.IsNull())
+            builder.MakeShell(p.shell);
+        builder.Add(p.shell, f.Current());
+    }
+    if (parts.size() < 2)
+        return solid;
+    std::vector<Part *> outside, cavities;
+    for (auto &[id, p] : parts) {
+        p.shell.Closed(Standard_True);
+        BRepBndLib::Add(p.shell, p.box, false);
+        GProp_GProps g;
+        BRepGProp::VolumeProperties(p.shell, g);
+        p.volume = g.Mass();
+        (p.volume > 0 ? outside : cavities).push_back(&p);
+    }
+    for (size_t i = 0; i < outside.size(); i++)
+        for (size_t j = 0; j < i; j++)
+            if (!outside[i]->box.IsOut(outside[j]->box))
+                return solid;
+    for (Part *p : outside) {
+        builder.MakeSolid(p->body);
+        builder.Add(p->body, p->shell);
+    }
+    for (Part *c : cavities) {
+        // the bodies' boxes are apart: the one whose box meets the cavity's, if it lies in it
+        Part *in = nullptr;
+        for (Part *p : outside)
+            if (!p->box.IsOut(c->box))
+                in = in ? nullptr : p;
+        if (!in)
+            return solid;
+        TopExp_Explorer v(c->shell, TopAbs_VERTEX);
+        BRep_Builder one;
+        TopoDS_Solid whole;
+        one.MakeSolid(whole);
+        one.Add(whole, in->shell);
+        BRepClass3d_SolidClassifier cls(whole, BRep_Tool::Pnt(TopoDS::Vertex(v.Current())), Precision::Confusion());
+        if (cls.State() != TopAbs_IN)
+            return solid;
+        builder.Add(in->body, c->shell);
+    }
+    if (outside.size() == 1)
+        return outside[0]->body;
+    std::vector<TopoDS_Shape> all;
+    for (Part *p : outside)
+        all.push_back(p->body);
+    return compound_of(all);
+}
+
 hc_shape *hc_from_mesh(const float *verts, int nverts, const int *tris, int ntris, double tolerance)
 {
     return guarded<>((hc_shape *)nullptr, [&]() -> hc_shape * {
@@ -7002,7 +7090,7 @@ hc_shape *hc_from_mesh(const float *verts, int nverts, const int *tris, int ntri
                     }
                 }
                 if (ok)
-                    return primitive(solid);
+                    return primitive(bodies_of(solid));
             }
         }
         TopoDS_Shape sewn = shell_from_mesh(verts, nverts, tris, ntris, tolerance);
