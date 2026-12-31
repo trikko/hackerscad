@@ -7515,3 +7515,15 @@ unittest
         `[[1, 2], ["a", "b"]][k: [1 mm]]P(v: ["x"])` ~ "\n[Solid 1 × 2 × 3 mm, volume 6 mm³]P(v: Solid)",
         "struct P { auto v = 0; }");
 }
+
+unittest
+{
+    // however an expression nests, the parser stops before its stack does (lists were not counted)
+    import std.array : replicate;
+    foreach (deep; ["[", "-", "++", "f(", "2 ^^ ", "true ? 1 : ", "[1: ", "x => "])
+    {
+        auto e = error("immutable a = " ~ deep.replicate(200_000) ~ "1;");
+        assert(e.code == Code.limit && e.message.canFind("nested"), deep ~ ": " ~ e.message);
+    }
+    expectOut("writeln(" ~ "[".replicate(300) ~ "1" ~ "]".replicate(300) ~ ".length);", "1");
+}

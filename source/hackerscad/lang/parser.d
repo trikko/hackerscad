@@ -627,17 +627,20 @@ struct Parser
     enum maxNesting = 2000;
     uint nesting;
 
-    Expr parseExpr()
+    /// One level deeper in an expression: before every call that leads back to itself.
+    void deeper()
     {
         if (++nesting > maxNesting)
             throw new HcadError(Code.limit, format("expression nested more than %d levels deep", maxNesting), cur.span);
-        scope (exit)
-            nesting--;
-        return parseAssignExpr();
     }
+
+    Expr parseExpr() => parseAssignExpr();
 
     Expr parseAssignExpr()
     {
+        deeper();
+        scope (exit)
+            nesting--;
         auto left = parseTernary();
         switch (kind)
         {
@@ -663,6 +666,9 @@ struct Parser
         t.cond = c;
         t.then = parseAssignExpr();
         expect(Tok.colon, "':' in conditional expression");
+        deeper();
+        scope (exit)
+            nesting--;
         t.otherwise = parseTernary();
         return t;
     }
@@ -706,6 +712,9 @@ struct Parser
         {
         case Tok.minus, Tok.plus, Tok.bang, Tok.amp:
             {
+                deeper();
+                scope (exit)
+                    nesting--;
                 auto u = node!Unary(cur.span);
                 u.op = advance().kind;
                 u.operand = parseUnary();
@@ -713,6 +722,9 @@ struct Parser
             }
         case Tok.plusPlus, Tok.minusMinus:
             {
+                deeper();
+                scope (exit)
+                    nesting--;
                 auto u = node!IncDec(cur.span);
                 u.increment = advance().kind == Tok.plusPlus;
                 u.prefix = true;
@@ -732,6 +744,9 @@ struct Parser
         auto b = node!Binary(cur.span);
         b.op = advance().kind;
         b.left = base;
+        deeper();
+        scope (exit)
+            nesting--;
         b.right = parseUnary(); // right associative, binds tighter than unary minus on the left
         return b;
     }
