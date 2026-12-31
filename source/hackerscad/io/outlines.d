@@ -94,6 +94,7 @@ private struct SvgParser
     Loop[] run()
     {
         Matrix[] stack = [Matrix.init];
+        bool[] unseen = [false];   // by group: display: none, on it or on one around it
         int skipping;   // inside <defs>, <clipPath>, <mask>, <symbol>, <pattern>: not drawn
         bool rootSeen;
         while (true)
@@ -112,7 +113,10 @@ private struct SvgParser
                         skipping--;
                 }
                 else if (stack.length > 1 && (t.name == "g" || t.name == "svg" || t.name == "a"))
+                {
                     stack = stack[0 .. $ - 1];
+                    unseen = unseen[0 .. $ - 1];
+                }
                 continue;
             }
             if (hidden)
@@ -130,7 +134,7 @@ private struct SvgParser
             {
                 rootSeen = true;
                 // millimetres from the size over the viewBox; y turned up
-                double sx = 1, sy = 1, vx = 0, vy = 0, vh = 0;
+                double sx = 1, sy = 1, vx = 0, vy = 0, vh = 0, dx = 0, dy = 0;
                 double[] vb;
                 if (auto v = "viewBox" in t.attrs)
                     vb = numbers(*v);
@@ -139,27 +143,38 @@ private struct SvgParser
                     vx = vb[0];
                     vy = vb[1];
                     vh = vb[3];
-                    if (auto w = "width" in t.attrs)
-                        if (immutable mm = toMm(*w))
-                            sx = mm / vb[2];
-                    if (auto h = "height" in t.attrs)
-                        if (immutable mm = toMm(*h))
-                            sy = mm / vb[3];
-                    if ("width" in t.attrs && "height" !in t.attrs)
+                    immutable w = toMm(t.attrs.get("width", "")), h = toMm(t.attrs.get("height", ""));
+                    if (w)
+                        sx = w / vb[2];
+                    if (h)
+                        sy = h / vb[3];
+                    if (w && "height" !in t.attrs)
                         sy = sx;
-                    if ("height" in t.attrs && "width" !in t.attrs)
+                    if (h && "width" !in t.attrs)
                         sx = sy;
+                    // another shape than the viewBox's: one scale both ways, unless the drawing asks to be stretched
+                    immutable fit = t.attrs.get("preserveAspectRatio", "xMidYMid");
+                    if (w && h && !fit.canFind("none"))
+                    {
+                        immutable s = fit.canFind("slice") ? max(sx, sy) : min(sx, sy);
+                        dx = (w - vb[2] * s) * (fit.canFind("xMin") ? 0 : fit.canFind("xMax") ? 1 : 0.5);
+                        dy = (h - vb[3] * s) * (fit.canFind("YMin") ? 1 : fit.canFind("YMax") ? 0 : 0.5);   // y up
+                        sx = sy = s;
+                    }
                 }
                 else if (auto h = "height" in t.attrs)
                     vh = numbers(*h).length ? numbers(*h)[0] : 0;
-                m = Matrix(sx, 0, 0, -sy, -vx * sx, (vy + vh) * sy) * m;
+                m = Matrix(sx, 0, 0, -sy, dx - vx * sx, dy + (vy + vh) * sy) * m;
             }
+            immutable gone = unseen[$ - 1] || notDisplayed(t);
             if ((t.name == "g" || t.name == "svg" || t.name == "a") && !t.selfClosing)
             {
                 stack ~= m;
+                unseen ~= gone;
                 continue;
             }
-            shape(t, m);
+            if (!gone)
+                shape(t, m);
         }
         if (loops.length == 0)
             throw new OutlineException("the SVG has no closed shapes (paths, rectangles, circles, polygons)");
@@ -336,6 +351,20 @@ private struct SvgParser
             return t;
         }
     }
+}
+
+/// Whether a tag is turned off: `display: none`, as an attribute or in its style.
+private bool notDisplayed(Tag t)
+{
+    if (t.attrs.get("display", "").strip == "none")
+        return true;
+    foreach (rule; t.attrs.get("style", "").split(';'))
+    {
+        auto c = rule.split(':');
+        if (c.length == 2 && c[0].strip == "display" && c[1].strip.split(' ')[0] == "none")
+            return true;
+    }
+    return false;
 }
 
 /// Numbers in an attribute ("10 20.5,-3e2"), units dropped.
@@ -1103,4 +1132,38 @@ unittest
     assert(dxf.length == 1 && dxf[0].length == 4);
     foreach (p; dxf[0])
         assert(abs(p[0]) < 1e-9 || abs(p[0] - 25.4) < 1e-9);
+}
+
+unittest
+{
+    // the box round every outline: x0, y0, x1, y1
+    static double[4] box(Loop[] loops)
+    {
+        double[4] b = [double.max, double.max, -double.max, -double.max];
+        foreach (l; loops)
+            foreach (p; l)
+                b = [min(b[0], p[0]), min(b[1], p[1]), max(b[2], p[0]), max(b[3], p[1])];
+        return b;
+    }
+    static bool near(double[4] a, double[4] b)
+    {
+        foreach (i; 0 .. 4)
+            if (abs(a[i] - b[i]) > tolerance)
+                return false;
+        return true;
+    }
+
+    // a size of another shape than the viewBox: a circle stays one, in the middle; stretched only when asked
+    string svg(string ratio) => `<svg width="100mm" height="50mm" viewBox="0 0 100 100"` ~ ratio
+        ~ `><rect x="30" y="30" width="40" height="40"/></svg>`;
+    assert(near(box(readSvg(svg(""))), [40, 15, 60, 35]));
+    assert(near(box(readSvg(svg(` preserveAspectRatio="xMinYMid meet"`))), [15, 15, 35, 35]));
+    assert(near(box(readSvg(svg(` preserveAspectRatio="xMidYMid slice"`))), [30, 5, 70, 45]));
+    assert(near(box(readSvg(svg(` preserveAspectRatio="none"`))), [30, 15, 70, 35]));
+
+    // display: none, on a shape or on a group round it
+    auto shown = readSvg(`<svg width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="10" height="10"/>
+        <rect x="40" width="10" height="10" display="none"/><g style="fill:red; display:none"><g><rect x="80"
+        width="10" height="10"/></g></g><rect y="20" width="10" height="10" style="display:inline"/></svg>`);
+    assert(shown.length == 2 && near(box(shown), [0, 70, 10, 100]), format("%s", shown));
 }
