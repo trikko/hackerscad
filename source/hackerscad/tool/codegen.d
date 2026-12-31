@@ -629,7 +629,7 @@ Edit splitPart(string source, string file, string part, Vec3 n, double offset)
     // @part becomes @parts, its pieces in colours that tell apart
     auto args = source[attrStart .. attrEnd].replaceAll(regex(`^@parts?\s*\(?`), "").replaceAll(regex(`\)$`), "")
         .replaceAll(regex(`,?\s*name:\s*"[^"]*"`), "").replaceAll(regex(`,?\s*varied:\s*\w+`), "")
-        .replaceAll(regex(`^\s*,\s*`), "").strip;
+        .replaceAll(regex(`^\s*,\s*`), "").replaceAll(regex(`\s*,\s*$`), "").strip;
     immutable attr = "@parts(" ~ (args.length ? args ~ ", " : "") ~ "varied: true)";
     // the annotation and the line break after it go
     size_t cut = attrEnd;
@@ -2661,4 +2661,15 @@ unittest
     assert(a.canFind("    M4, hole;\n@part"), a);
     auto brace = "{\n" ~ part;
     assert(withImport(brace, Edit(brace.length, 0, "x", brace.length, 0), "hardware", ["hole"]).offset == 0);
+}
+
+unittest
+{
+    // a trailing comma in the annotation of a part that is split
+    foreach (args; [`"red",`, `"red" , `, `"red", name: "P",`])
+    {
+        auto src = "@part(" ~ args ~ ")\nSolid p() => box(1, 1, 1);\n";
+        auto a = splitPart(src, "m.hcad", "p", Vec3(0, 0, 1), 0).apply(src);
+        assert(a.canFind(`@parts("red", varied: true)`), a);
+    }
 }
