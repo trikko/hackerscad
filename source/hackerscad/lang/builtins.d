@@ -9,7 +9,7 @@ import std.algorithm : all, any, canFind, countUntil, filter, map, sort, max, mi
 import std.array : array, join;
 import std.uni : toLower;
 static import std.string;
-import std.algorithm : startsWith;
+import std.algorithm : startsWith, swap;
 
 import hackerscad.lang.errors;
 import hackerscad.lang.lexer : Tok;
@@ -469,16 +469,27 @@ void installPrelude(Interp it, Env env)
         noTemplate(a, "sort");
         auto xs = arrayArg(a, 0, "sort").dup;
         Value less = a.positional.length > 1 ? fnArg(a, 1, "sort", "(a, b) => a < b") : Value.void_;
-        // a comparison that is not a strict order (a <= b, or one that
-        // changes its mind) makes the sort's own check fail: say why
-        import core.exception : AssertError;
-        try
-            sort!((x, y) => less.kind == Kind.void_ ? it.applyBinary(Tok.lt, x, y, a.span).truthy
-                : call2(it, less, x, y, a.span).condition(a.span))(xs);
-        catch (AssertError)
-            throw new HcadError(Code.type, "the comparison given to sort is not consistent: it must say whether "
-                ~ "a comes strictly before b, like (a, b) => a < b (not <=)", a.span);
-        return Value.of(xs);
+        bool before(Value x, Value y) => less.kind == Kind.void_ ? it.applyBinary(Tok.lt, x, y, a.span).truthy
+            : call2(it, less, x, y, a.span).condition(a.span);
+        // merged run by run, never by std.algorithm's sort: a comparison that is not a strict order (a <= b, or
+        // one that changes its mind) takes that one out of the list, to memory that is not its own
+        auto from = xs, to = new Value[xs.length];
+        for (size_t run = 1; run < xs.length; run *= 2)
+        {
+            for (size_t lo = 0; lo < xs.length; lo += 2 * run)
+            {
+                immutable mid = min(lo + run, xs.length), hi = min(lo + 2 * run, xs.length);
+                size_t i = lo, j = mid;
+                foreach (n; lo .. hi)
+                    to[n] = i < mid && (j == hi || !before(from[j], from[i])) ? from[i++] : from[j++];
+            }
+            swap(from, to);
+        }
+        foreach (i; 1 .. from.length)
+            if (before(from[i], from[i - 1]))
+                throw new HcadError(Code.type, "the comparison given to sort is not consistent: it must say whether "
+                    ~ "a comes strictly before b, like (a, b) => a < b (not <=)", a.span);
+        return Value.of(from);
     });
     def("reverse", (ref CallArgs a) {
         import std.range : retro;

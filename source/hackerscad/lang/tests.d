@@ -7483,3 +7483,14 @@ unittest
     assert(r.log.length == 1 && r.log[0].text == "true");
     assert(errorIn("hull(box(1, 1, 1), grow: 1.0 / 0);").message.canFind("grow: is a length"));
 }
+
+unittest
+{
+    // a comparison that is no order cannot take sort out of its list (it read past the end, and crashed)
+    foreach (f; ["(p, q) => true", "(p, q) => p <= q", "(p, q) => p >= q"])
+        assert(errorIn("iota(0, 200).map(x => x % 3).sort(" ~ f ~ ");").message.canFind("not consistent"), f);
+    // equal elements stay in their order
+    expectOut("writeln(iota(0, 7).sort((p, q) => p % 3 < q % 3), [2, 1].sort, [5].sort, iota(0, 0).sort);",
+        "[0, 3, 6, 1, 4, 2, 5][1, 2][5][]");
+    expectOut("auto xs = iota(0, 1000).map(x => x * 7919 % 1000).sort; writeln(iota(0, 1000).all(i => xs[i] == i));", "true");
+}
