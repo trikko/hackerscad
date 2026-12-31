@@ -5305,33 +5305,40 @@ double hc_distance(const hc_shape *a, const hc_shape *b, double out[6])
             return -1.0;
         }
         if (d.Value() > Precision::Confusion()) {
-            auto inside = [&](const TopoDS_Shape &outer, const TopoDS_Shape &inner, gp_Pnt &at) {
-                // one within the other only if its box is within the other's: not, no point to classify
-                // (a classifier on an imported mesh builds a structure over its thousands of faces)
-                Bnd_Box bo, bi;
-                BRepBndLib::Add(outer, bo, false);
-                BRepBndLib::Add(inner, bi, false);
-                if (bo.IsVoid() || bi.IsVoid())
-                    return false;
-                double ox0, oy0, oz0, ox1, oy1, oz1, ix0, iy0, iz0, ix1, iy1, iz1;
-                bo.Get(ox0, oy0, oz0, ox1, oy1, oz1);
-                bi.Get(ix0, iy0, iz0, ix1, iy1, iz1);
-                if (ix0 < ox0 || iy0 < oy0 || iz0 < oz0 || ix1 > ox1 || iy1 > oy1 || iz1 > oz1)
-                    return false;
-                for (TopExp_Explorer s(outer, TopAbs_SOLID); s.More(); s.Next())
-                    for (TopExp_Explorer i(inner, TopAbs_SOLID); i.More(); i.Next()) {
-                        TopExp_Explorer v(i.Current(), TopAbs_VERTEX);
+            // each solid with its box
+            auto boxed = [](const TopoDS_Shape &s) {
+                std::vector<std::pair<TopoDS_Shape, Bnd_Box>> r;
+                for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) {
+                    r.emplace_back(e.Current(), Bnd_Box());
+                    BRepBndLib::Add(e.Current(), r.back().second, false);
+                }
+                return r;
+            };
+            const auto as = boxed(a->shape), bs = boxed(b->shape);
+            auto inside = [&](const auto &outers, const auto &inners, gp_Pnt &at) {
+                for (auto &[outer, bo] : outers)
+                    for (auto &[inner, bi] : inners) {
+                        // one within the other only if its box is within the other's: not, no point to classify
+                        // (a classifier on an imported mesh builds a structure over its thousands of faces)
+                        if (bo.IsVoid() || bi.IsVoid())
+                            continue;
+                        double ox0, oy0, oz0, ox1, oy1, oz1, ix0, iy0, iz0, ix1, iy1, iz1;
+                        bo.Get(ox0, oy0, oz0, ox1, oy1, oz1);
+                        bi.Get(ix0, iy0, iz0, ix1, iy1, iz1);
+                        if (ix0 < ox0 || iy0 < oy0 || iz0 < oz0 || ix1 > ox1 || iy1 > oy1 || iz1 > oz1)
+                            continue;
+                        TopExp_Explorer v(inner, TopAbs_VERTEX);
                         if (!v.More())
                             continue;
                         at = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
-                        BRepClass3d_SolidClassifier cls(s.Current(), at, Precision::Confusion());
+                        BRepClass3d_SolidClassifier cls(outer, at, Precision::Confusion());
                         if (cls.State() == TopAbs_IN)
                             return true;
                     }
                 return false;
             };
             gp_Pnt at;
-            if (inside(a->shape, b->shape, at) || inside(b->shape, a->shape, at)) {
+            if (inside(as, bs, at) || inside(bs, as, at)) {
                 put(at, at);
                 return 0.0;
             }

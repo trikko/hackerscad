@@ -7346,3 +7346,11 @@ unittest
         writeln((s & box(1, 1, 1).move(z: 14.5.mm)).volume, " ", (s & box(1, 1, 1).move(x: 18.mm, z: 14.5.mm)).volume);`,
         "1 mm^3 0 mm^3");
 }
+
+unittest
+{
+    // 0 when one body of several lies inside the other solid
+    expectOut(`auto a = box(40, 40, 40);
+        auto b = box(4, 4, 4).move(z: 18.mm) + box(4, 4, 4).move(x: 100.mm);
+        writeln(distance(a, b), " ", distance(b, a), " ", distance(a, box(4, 4, 4).move(x: 100.mm)));`, "0 mm 0 mm 78 mm");
+}
