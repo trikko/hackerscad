@@ -48,6 +48,8 @@ Differences allDifferences(const Mesh a, const Mesh b, double h, double minVolum
             lo = Vec3(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z));
             hi = Vec3(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z));
         }
+    if (!(lo.x <= hi.x))
+        return Differences.init;   // both empty: no box to cut into cubes
     lo = lo - Vec3(h, h, h);
     hi = hi + Vec3(h, h, h);
     immutable nx = cast(size_t) ceil((hi.x - lo.x) / h), ny = cast(size_t) ceil((hi.y - lo.y) / h),
@@ -260,4 +262,7 @@ unittest
     assert(d.regions.length == 0, "no region thicker than two cubes");
     assert(d.thin.length == 1 && d.thin[0].missing, "one thin difference");
     assert(abs(d.thin[0].volume - 8) < 8 * 0.5, "its volume");
+    // two empty meshes do not differ
+    d = allDifferences(Mesh.init, Mesh.init, 0.25, 1);
+    assert(d.regions.length == 0 && d.thin.length == 0);
 }

@@ -236,6 +236,8 @@ Mesh convexHull(const(Vec3)[] points)
 /// line.
 double[2][] convexHull2(const(double[2])[] input)
 {
+    if (input.length == 0)
+        return null;
     auto p = input.dup;
     sort!((a, b) => a[0] < b[0] || (a[0] == b[0] && a[1] < b[1]))(p);
     static double cross(double[2] o, double[2] a, double[2] b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -290,4 +292,5 @@ unittest
     // in the plane: a square with a point inside and one on a side
     auto sq = convexHull2([[0, 0], [2, 0], [2, 2], [0, 2], [1, 1], [1, 0]]);
     assert(sq == [[0, 0], [2, 0], [2, 2], [0, 2]]);
+    assert(convexHull2(null).length == 0);
 }
