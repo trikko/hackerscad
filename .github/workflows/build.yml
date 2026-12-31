@@ -66,6 +66,7 @@ jobs:
           docker run --rm -e HCAD_TEST_TIMES -v "$PWD:/src" -v "$HOME/dub-cache:/root/.dub" -w /src hackerscad-appimage sh -c '
             git config --global --add safe.directory "*"
             dub test :core --compiler=ldc2 &&
+            dub test :gui --compiler=ldc2 &&
             dub build --compiler=ldc2 &&
             for f in examples/*.hcad; do bin/hcad check "$f" || exit 1; done'
           sudo rm -rf bin .dub
@@ -250,6 +251,7 @@ jobs:
       - name: Test
         run: |
           dub test :core --compiler=ldc2
+          dub test :gui --compiler=ldc2
           dub build --compiler=ldc2
           for f in examples/*.hcad; do bin/hcad check "$f" || exit 1; done
       - name: Package
