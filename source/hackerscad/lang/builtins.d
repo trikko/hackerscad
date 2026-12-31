@@ -975,6 +975,9 @@ private void installGeometry(Interp it, Env env, void delegate(string, BuiltinIm
         if (n > 1 && n2 > 1 && step.cross(step2).length < 1e-9 * step.length * step2.length)
             throw new HcadError(Code.type, "step and step2 run the same way: the rows would lie on each other",
                 x.spanOf("step2"));
+        // as many as one row may have: each takes its time in the union
+        if (n * n2 > 10_000)
+            throw new HcadError(Code.limit, format("%d copies: a pattern makes at most 10 000", n * n2), x.spanOf("n2"));
         Value[] copies;
         foreach (j; 0 .. n2)
             foreach (i; 0 .. n)
@@ -1762,6 +1765,7 @@ private void installGeometry(Interp it, Env env, void delegate(string, BuiltinIm
         auto x = Args(it, a, "helix", ["r", "d", "pitch", "height", "left"]);
         immutable r = x.radius("r", "d"), p = x.len("pitch"), h = x.len("height");
         positive(a, [r, p, h], "helix sizes");
+        requireTurns(x, h / p, 10_000, "a helix");
         return pathValue(k.helix(r, p, h, x.flag("left", false)), "helix", a.span);
     });
     def("isoThread", (ref CallArgs a) {
@@ -1773,6 +1777,7 @@ private void installGeometry(Interp it, Env env, void delegate(string, BuiltinIm
         if (p * 0.5413 * 2 >= d)
             throw new HcadError(Code.type, "the pitch is too coarse for that diameter: the thread would reach the axis",
                 x.spanOf("pitch"));
+        requireTurns(x, l / p, 1000, "isoThread");
         Brep b;
         try
             b = k.isoThread(d, p, l, c);
@@ -5936,6 +5941,11 @@ Value tilesOf(Interp it, ref CallArgs a)
             immutable relax = x.has("relax") ? cast(int) x.num("relax") : 0;
             if (jitter < 0 || jitter > 1 || relax < 0 || relax > 20)
                 throw new HcadError(Code.type, "jitter goes from 0 (hexagons) to 1, relax from 0 to 20", a.span);
+            // counted before they are made: a tiny size would fill the memory with points
+            immutable cells = (x1 - x0) * (y1 - y0) / (size * size * sqrt(3.0) / 2);
+            if (cells > 40_000)
+                throw new HcadError(Code.type, format("about %.3g cells: more than 20 000, make them larger", cells),
+                    x.spanOf("size"));
             sites = scatter(x0, y0, x1, y1, size, jitter, relax, x.has("seed") ? cast(long) x.num("seed") : 0);
         }
         if (sites.length > 20_000)
@@ -6315,6 +6325,16 @@ Value knurlOf(Interp it, ref CallArgs a)
     if (!(depth > 0) || margin < 0 || !(slant > 0 && slant < PI / 2))
         throw new HcadError(Code.type, "knurl: depth above 0, margin not below 0, angle between 0 and 90°", a.span);
     immutable pitch = x.lenOr("pitch", 1.6);
+    if (!(pitch > 0))
+        throw new HcadError(Code.type, "knurl: the pitch must be greater than 0", x.spanOf("pitch"));
+    // each cell is faces of its own: past this many it would take minutes and gigabytes
+    enum maxCells = 100_000;
+    void requireCells(double cells)
+    {
+        if (cells > maxCells)
+            throw new HcadError(Code.limit, format("about %.3g cells: a knurl has at most %d (is the pitch, %g mm, right?)",
+                cells, maxCells, pitch), x.spanOf("pitch"));
+    }
 
     // where the cells go: the face unrolled flat as wrap: lays a profile on it, `margin` in from its edges;
     // round a face that closes on itself, the length once round (a hair less, so the pattern does not
@@ -6375,12 +6395,14 @@ Value knurlOf(Interp it, ref CallArgs a)
     int n = 0;
     if (round_ > 0)
     {
+        requireCells(round_ / pitch);
         n = cast(int) round(round_ / pitch);
         if (n < 6)
             throw new HcadError(Code.type, "knurl: the pitch leaves fewer than 6 round the face", x.spanOf("pitch"));
     }
     immutable double p = round_ > 0 ? round_ / n : pitch, rise = p / tan(slant);
     immutable double yc = rb.center.y, high = rb.size.y;
+    requireCells((rb.size.x / p + 2) * (kind == "diamond" ? high / (rise / 2) + 2 : 1));
     Brep tile;
     double[2][2] step;
     final switch (kind)
@@ -7089,6 +7111,14 @@ Value threadFace(Interp it, ref CallArgs a)
         }
     }
     return hollowed(solidBoolean(it, bare.solid, sv, BoolOp.fuse, a.span));
+}
+
+/// Refuses more turns than the memory has room for: a pitch in the wrong unit asks for millions.
+void requireTurns(ref Args x, double turns, int most, string what)
+{
+    if (turns > most)
+        throw new HcadError(Code.limit, format("%g turns: %s has at most %d (is the pitch, %g mm, right?)", turns, what,
+            most, x.len("pitch")), x.spanOf("pitch"));
 }
 
 int count(ref Args x, string n)

@@ -7556,3 +7556,19 @@ unittest
     expectOut("foreach (i; 0 .. 9) { switch (i) { case 1: continue; case 5: break; default: write(i); } "
         ~ "if (i == 6) break; } while (true) { if (true) { break; } } for (;;) break;", "02346");
 }
+
+unittest
+{
+    // counts that would fill the memory are refused before anything is made, with the most there can be
+    foreach (code, most; ["helix(r: 5, pitch: 0.00001, height: 100)": "at most 10000",
+        "isoThread(d: 8, pitch: 0.00001, length: 20)": "at most 1000",
+        "cylinder(d: 20, h: 20).knurl(faces.largest, pitch: 0.001)": "at most 100000",
+        "box(20, 20, 20).knurl(faces.top, pitch: 1e-12)": "at most 100000",
+        "box(20, 20, 20).knurl(faces.top, pitch: 0)": "must be greater than 0",
+        `rect(100, 100).tiles(kind: "voronoi", size: 0.0001)`: "more than 20 000",
+        "box(1, 1, 1).linearPattern(10000, [2, 0, 0], n2: 10000, step2: [0, 2, 0])": "at most 10 000"])
+    {
+        auto e = errorIn(code ~ ".area;");
+        assert(e.message.canFind(most), code ~ ": " ~ e.message);
+    }
+}
