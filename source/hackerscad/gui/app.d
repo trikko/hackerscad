@@ -4466,7 +4466,7 @@ private:
     /// Check Interference: every two parts that overlap, the volume they share shown in red over the parts (as
     /// Inspect shows, Esc back to the model), listed in the mode bar and the console; `then` (the socket) gets the
     /// clashes once found
-    void checkInterference(void delegate(Evaluator.Clash[]) then)
+    void checkInterference(void delegate(Evaluator.Clash[]) then, void delegate(string) failed = null)
     {
         if (busy())
             return info("wait for the evaluation to finish, then try again");
@@ -4497,6 +4497,11 @@ private:
             note(text);
             info(format("%d overlap%s, in red: Esc goes back to the model", clashes.length, clashes.length == 1 ? "" : "s"));
             showModeBar(text);
+        }, (string why) {
+            immutable text = "the check of interference did not end: " ~ why;
+            info(text);
+            if (failed !is null)
+                failed(text);
         });
     }
 

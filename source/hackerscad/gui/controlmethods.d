@@ -1670,7 +1670,7 @@ mixin template ControlMethods()
                     foreach (c; clashes)
                         list ~= JSOB("a", last.parts[c.a].name, "b", last.parts[c.b].name, "volume_mm3", c.volume);
                     reply(JSOB("clashes", JValue(list), "parts", last.parts.length), null);
-                });
+                }, (string why) => reply(JValue.init, why));
             });
             return;
         case "about":

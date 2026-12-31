@@ -113,6 +113,14 @@ private final class Engine
     PartMesh[Brep] inspected;   /// meshes made by prepareSolids
 }
 
+/// A task for the worker, and what to do (on the GTK thread) when it gives no result: it failed, or was
+/// stopped and left behind.
+private struct Job
+{
+    void delegate() delegate(Engine) work;
+    void delegate(string why) failed;
+}
+
 /// A run's stop sign, its own: a run left behind still finds it set.
 private final class StopSign
 {
@@ -130,7 +138,8 @@ final class Evaluator
     private bool hasPending;
     /// worker tasks waiting for the kernel: computed on the worker, they give
     /// back what to run on the GTK thread
-    private void delegate() delegate(Engine)[] jobs;
+    private Job[] jobs;
+    private Job job;            /// the one running, with runningJob
     private bool running;
     private bool runningJob;    /// what runs is a job, not an evaluation
     private ulong run;          /// the run on the worker; one finished after it was left behind counts no more
@@ -180,8 +189,9 @@ final class Evaluator
                 ++run;
                 running = false;
                 engine = new Engine;
-                if (hasPending || jobs.length)
-                    startNext();
+                if (runningJob && job.failed !is null)
+                    job.failed("stopped");
+                startWaiting();
             }
             return false;
         });
@@ -214,10 +224,10 @@ final class Evaluator
     }
 
     /// Every two of `parts` that overlap, with the solid they share (meshed, to show), on the worker: only parts
-    /// whose boxes meet are intersected; a contact with no volume is no clash.
-    void interference(PartMesh[] parts, void delegate(Clash[], PartMesh[]) done)
+    /// whose boxes meet are intersected; a contact with no volume is no clash. `failed`: stopped, or it could not.
+    void interference(PartMesh[] parts, void delegate(Clash[], PartMesh[]) done, void delegate(string) failed)
     {
-        jobs ~= (Engine e) {
+        jobs ~= Job((Engine e) {
             import std.algorithm : min;
             Clash[] found;
             PartMesh[] shared_;
@@ -248,14 +258,14 @@ final class Evaluator
                     }
                 }
             return () => done(found, shared_);
-        };
+        }, failed);
         if (!running)
             startNext();
     }
 
     void prepareSolids(SolidVal[] vals, void delegate(PartMesh[]) done)
     {
-        jobs ~= (Engine e) {
+        jobs ~= Job((Engine e) {
             auto ms = new PartMesh[vals.length];
             // a few hundred values are kept: Inspect goes back and forth on the same lines
             if (e.inspected.length > 400)
@@ -294,7 +304,7 @@ final class Evaluator
                 }
             }
             return () => done(ms);
-        };
+        });
         if (!running)
             startNext();
     }
@@ -308,7 +318,7 @@ final class Evaluator
         running = true;
         if (!hasPending && jobs.length)
         {
-            auto job = jobs[0];
+            auto next = job = jobs[0];
             jobs = jobs[1 .. $];
             runningJob = true;
             auto t = new Thread({
@@ -317,13 +327,15 @@ final class Evaluator
                 // a job that fails outside its own checks still ends: else the window would wait for it for ever
                 void delegate() deliver;
                 try
-                    deliver = job(e);
+                    deliver = next.work(e);
                 catch (Throwable t)
                 {
                     immutable why = t.msg.idup;   // an Error's lies in memory of this thread, gone with it
                     deliver = () {
                         if (onFailure !is null)
                             onFailure("hackerscad failed at a task on the model (a bug: please report it): " ~ why);
+                        if (next.failed !is null)
+                            next.failed(why);
                     };
                 }
                 idleAdd(PRIORITY_DEFAULT, () {
@@ -430,13 +442,13 @@ unittest
     ev.onResult = (Outcome o) {
         foreach (_; 0 .. 2)
         {
-            ev.jobs ~= (Engine e) {
+            ev.jobs ~= Job((Engine e) {
                 if (atomicOp!"+="(now, 1) > 1)
                     atomicOp!"+="(together, 1);
                 Thread.sleep(50.msecs);
                 atomicOp!"-="(now, 1);
                 return () { ended++; };
-            };
+            });
             if (!ev.running)
                 ev.startNext();
         }
@@ -444,6 +456,29 @@ unittest
     ev.request(Request("@part Solid p() => box(1, 1, 1);", "t.hcad"));
     assert(loopUntil(() => ended == 2, 20_000));
     assert(atomicLoad(together) == 0);
+}
+
+// a task that fails, or is stopped and does not end in time, says so to who asked for it
+unittest
+{
+    import core.time : msecs;
+    auto ev = new Evaluator;
+    string[] why;
+    void run(void delegate() what)
+    {
+        ev.jobs ~= Job((Engine e) { what(); return delegate() {}; }, (string w) { why ~= w; });
+        ev.startNext();
+    }
+    run(() { throw new Exception("no"); });
+    assert(loopUntil(() => why.length == 1, 5000) && why[0] == "no");
+    run(() { Thread.sleep(1500.msecs); });
+    ev.cancel();
+    assert(loopUntil(() => why.length == 2, 5000) && why[1] == "stopped");
+    // the next one runs all the same
+    int ended;
+    ev.jobs ~= Job((Engine e) => () { ended++; });
+    ev.startNext();
+    assert(loopUntil(() => ended == 1, 5000) && why.length == 2);
 }
 
 /// Evaluates on a kernel cache shared with previous evaluations: only what
