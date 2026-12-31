@@ -2414,6 +2414,50 @@ hc_shape *hc_tiles(const hc_shape *const *motifs, int nm, const double *place, i
                 for (int k = 0; k < 4; k++)
                     samples[m].push_back(c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * k / 4));
             }
+        // and the region's own outlines: a hole of it smaller than a cell lies inside one with no point of the
+        // cell's edges off the region (points along its edges, those in a cell's box looked for in the cell)
+        std::vector<gp_Pnt> rim;
+        if (region && mode != 0)
+            for (TopExp_Explorer e(region->shape, TopAbs_EDGE); e.More(); e.Next()) {
+                BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+                const int k = c.GetType() == GeomAbs_Line ? 2 : 16;
+                for (int j = 0; j < k; j++)
+                    rim.push_back(c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * j / k));
+            }
+        std::sort(rim.begin(), rim.end(), [](const gp_Pnt &a, const gp_Pnt &b) { return a.X() < b.X(); });
+        struct Motif {
+            Bnd_Box box;
+            std::vector<std::pair<Handle(Geom_Surface), std::unique_ptr<BRepTopAdaptor_FClass2d>>> in;
+        };
+        std::vector<Motif> cells(nm);
+        for (int m = 0; m < nm && !rim.empty(); m++)
+            for (const TopoDS_Face &f : faces_of(motifs[m]->shape)) {
+                BRepBndLib::Add(f, cells[m].box, false);
+                cells[m].in.emplace_back(BRep_Tool::Surface(f), std::make_unique<BRepTopAdaptor_FClass2d>(f, 1e-6));
+            }
+        auto holds = [&](int m, const gp_Trsf &tr) {
+            if (rim.empty() || cells[m].box.IsVoid())
+                return false;
+            double x0, y0, z0, x1, y1, z1;
+            cells[m].box.Transformed(tr).Get(x0, y0, z0, x1, y1, z1);
+            const gp_Trsf back = tr.Inverted();
+            auto it = std::lower_bound(rim.begin(), rim.end(), x0, [](const gp_Pnt &p, double x) { return p.X() < x; });
+            for (; it != rim.end() && it->X() <= x1; ++it) {
+                if (it->Y() < y0 || it->Y() > y1)
+                    continue;
+                const gp_Pnt p = it->Transformed(back);
+                for (auto &[surf, in] : cells[m].in) {
+                    const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(surf);
+                    if (plane.IsNull())
+                        continue;
+                    double u, v;
+                    ElSLib::Parameters(plane->Pln(), p, u, v);
+                    if (in->Perform(gp_Pnt2d(u, v)) == TopAbs_IN)
+                        return true;
+                }
+            }
+            return false;
+        };
         std::vector<TopoDS_Shape> kept, border;
         for (int i = 0; i < n; i++) {
             const int m = (int)place[4 * i];
@@ -2432,6 +2476,7 @@ hc_shape *hc_tiles(const hc_shape *const *motifs, int nm, const double *place, i
                         whole = false;
                         break;
                     }
+            whole = whole && !holds(m, tr);
             if (!whole && mode != 1)
                 continue;
             const TopoDS_Shape t = BRepBuilderAPI_Transform(motifs[m]->shape, tr, true).Shape();

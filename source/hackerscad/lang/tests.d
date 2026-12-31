@@ -7354,3 +7354,12 @@ unittest
         auto b = box(4, 4, 4).move(z: 18.mm) + box(4, 4, 4).move(x: 100.mm);
         writeln(distance(a, b), " ", distance(b, a), " ", distance(a, box(4, 4, 4).move(x: 100.mm)));`, "0 mm 0 mm 78 mm");
 }
+
+unittest
+{
+    // a hole of the region smaller than a cell is left open
+    expectOut(`auto region = rect(60, 60) - circle(d: 3.mm);
+        foreach (whole; [false, true])
+            writeln((region.tiles(kind: "square", size: 12.mm, gap: 1.mm, whole: whole) & circle(d: 3.mm)).area.to!double < 1e-6);`,
+        "true\ntrue");
+}
