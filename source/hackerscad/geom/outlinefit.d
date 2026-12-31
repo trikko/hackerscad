@@ -196,18 +196,12 @@ Element[] fit(const P2[] input, double tol, bool traced = false, double facet = 
     P2[] loop = input.dup;
     for (bool changed = true; changed && loop.length > 3;)
     {
-        changed = false;
+        auto keep = onCorners(loop, tol);
         P2[] kept;
-        foreach (i; 0 .. loop.length)
-        {
-            auto a = loop[(i + loop.length - 1) % loop.length], b = loop[i], c = loop[(i + 1) % loop.length];
-            if (dist(a, b) < 1e-9 || (pointLine(b, a, c) < 0.05 * tol && abs(turn(a, b, c)) < 0.02))
-            {
-                changed = true;
-                continue;
-            }
-            kept ~= b;
-        }
+        foreach (i, p; loop)
+            if (keep[i])
+                kept ~= p;
+        changed = kept.length < loop.length;
         if (kept.length < 3)
             break;
         loop = kept;
@@ -329,6 +323,51 @@ Element[] fit(const P2[] input, double tol, bool traced = false, double facet = 
         }
     }
     return merged;
+}
+
+/// Which points of a loop to keep, those on the straight line between their neighbours left out.
+private bool[] onCorners(const P2[] loop, double tol)
+{
+    immutable n = loop.length;
+    P2 at(size_t i) => loop[i % n];
+    auto keep = new bool[n];
+    foreach (i; 0 .. n)
+    {
+        auto a = at(i + n - 1), b = loop[i], c = at(i + 1);
+        keep[i] = !(dist(a, b) < 1e-9 || (pointLine(b, a, c) < 0.05 * tol && abs(turn(a, b, c)) < 0.02));
+    }
+    // each point of a finely faceted arc is on the line between its neighbours, but the arc is not on the line
+    // between its ends: a run of points left out has to be on that line as a whole
+    bool within(size_t from, size_t to, double limit)
+    {
+        foreach (k; from + 1 .. to)
+            if (pointLine(at(k), at(from), at(to)) >= limit)
+                return false;
+        return true;
+    }
+    size_t first;
+    while (first < n && !keep[first])
+        first++;
+    first %= n;   // all of them on such lines (a fine circle): from the first
+    keep[first] = true;
+    for (size_t from = first, to; from < first + n; from = to)
+    {
+        to = from + 1;
+        while (!keep[to % n])
+            to++;
+        // (a few tolerances off is one wider facet of a gentle curve, which the points around it still tell)
+        if (to - from <= 2 || within(from, to, 3 * tol))
+            continue;
+        // else only as many in a row as the line to the next one still passes by
+        size_t last = from;
+        foreach (k; from + 1 .. to)
+            if (abs(turn(at(last), at(k), at(k + 1))) >= 0.02 || !within(last, k + 1, 0.05 * tol))
+            {
+                keep[k % n] = true;
+                last = k;
+            }
+    }
+    return keep;
 }
 
 private double dist(P2 a, P2 b) => sqrt((a[0] - b[0]) ^^ 2 + (a[1] - b[1]) ^^ 2);
@@ -552,6 +591,27 @@ unittest
     assert(h.length == 1 && h[0].circle && abs(h[0].radius - 3) < 1e-9 && h[0].sweep < 0);
     auto code = sketchCode([e, h], "section");
     assert(code.length > 0);
+}
+
+unittest
+{
+    // a plate 20 × 10 with one corner r 3 in fine facets (1° each and less): the arc is still there
+    foreach (k; [60, 90, 180, 900])
+    {
+        P2[] outline = [[-10, -5], [10, -5]];
+        foreach (i; 0 .. k + 1)
+            outline ~= [7 + 3 * cos(PI / 2 * i / k), 2 + 3 * sin(PI / 2 * i / k)];
+        outline ~= [-10, 5];
+        auto e = fit(outline, 0.01);
+        size_t arcs;
+        foreach (x; e)
+            if (x.arc)
+            {
+                arcs++;
+                assert(abs(x.radius - 3) < 1e-3 && abs(x.sweep - PI / 2) < 0.06, describe([e]));
+            }
+        assert(arcs == 1 && e.length == 5, format("%d facets\n%s", k, describe([e])));
+    }
 }
 
 /// What an outline is, in a designer's words.
