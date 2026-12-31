@@ -345,6 +345,9 @@ void send(JValue v)
 
 void sendLine(string line)
 {
+    // a name or a message of the model may hold half a letter: a client refuses the whole line for it
+    import hackerscad.tool.files : validText;
+    line = validText(line);
     synchronized
     {
         stdout.writeln(line);

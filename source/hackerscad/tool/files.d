@@ -116,6 +116,46 @@ string notText(string file)
     return null;
 }
 
+/// `s` as it is when it is valid UTF-8, else with � for what is not. A model
+/// can cut a letter in two ("è"[0]), and JSON with half a letter is refused
+/// whole by who reads it.
+string validText(string s)
+{
+    import std.utf : decode, UTFException, validate;
+    try
+    {
+        validate(s);
+        return s;
+    }
+    catch (UTFException)
+    {
+    }
+    import std.array : appender;
+    auto r = appender!string;
+    for (size_t i; i < s.length;)
+    {
+        immutable from = i;
+        try
+        {
+            decode(s, i);
+            r ~= s[from .. i];
+        }
+        catch (UTFException)
+        {
+            // that byte alone: what follows may be good
+            r ~= '\uFFFD';
+            i = from + 1;
+        }
+    }
+    return r[];
+}
+
+unittest
+{
+    assert(validText("perché") is "perché" || validText("perché") == "perché");
+    assert(validText("x" ~ "è"[0 .. 1] ~ "y") == "x\uFFFDy");
+}
+
 unittest
 {
     import std.algorithm : canFind;

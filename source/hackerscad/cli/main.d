@@ -5,6 +5,7 @@ import std.getopt;
 import djson;
 import std.string : indexOf;
 
+import hackerscad.tool.files : validText;
 import hackerscad.lang.errors;
 import hackerscad.kernel.brep : KernelException;
 import hackerscad.tool.runner;
@@ -283,7 +284,7 @@ int main(string[] args)
             {
                 auto a = analyse(meshOf(args[1], part));
                 if (asJson)
-                    writeln(featuresJson(a).toJSON(true));
+                    writeln(validText(featuresJson(a).toJSON(true)));
                 else
                     write(report(a));
             }
@@ -382,7 +383,7 @@ int main(string[] args)
                 auto free = freeShotArg(from, lookAt, size, cut);
                 auto j = run.compare(ia, ib, tol, png, free.length ? &free[0] : null, views);
                 if (asJson)
-                    writeln(j.toJSON(true));
+                    writeln(validText(j.toJSON(true)));
                 else
                     write(Run.compareText(j, run.result.parts[ia].name, run.result.parts[ib].name, 10));
                 if (auto focus = focusList(focusArg))
@@ -725,7 +726,7 @@ int main(string[] args)
 
     if (json)
     {
-        writeln(run.report().toJSON(true));
+        writeln(validText(run.report().toJSON(true)));
         return run.hasErrors ? 1 : 0;
     }
 

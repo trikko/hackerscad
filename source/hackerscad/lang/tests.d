@@ -7305,3 +7305,9 @@ unittest
     e = collectException!HcadError(runModel("@part Solid p() => box(1, 1, 1);", it));
     assert(e !is null && e.msg.canFind("Memory allocation failed"), e is null ? "no error" : e.msg);
 }
+
+unittest
+{
+    // a letter of two bytes cut in two prints as �: the log is always valid text
+    assert(output(`writeln("è"[0], "x");`) == "\uFFFDx" && output(`writeln("è"[0 .. 2]);`) == "è");
+}

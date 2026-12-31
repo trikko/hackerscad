@@ -3241,6 +3241,9 @@ final class Interp
     /// A line of output; write() leaves it open for the next print to continue.
     void print(string text, Span span, bool newline = true)
     {
+        // half a letter ("è"[0]) is no text: the window and JSON want it whole
+        import hackerscad.tool.files : validText;
+        text = validText(text);
         if (openLine && log.length)
             log[$ - 1].text ~= text;
         else
