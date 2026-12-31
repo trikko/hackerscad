@@ -7,6 +7,7 @@ import std.algorithm : max, min, sort;
 import std.math : ceil, sqrt;
 
 import hackerscad.geom.mesh;
+import hackerscad.geom.stack;
 import hackerscad.geom.vec;
 
 /// The distances from `a`'s surface to `b`'s.
@@ -316,8 +317,7 @@ Patch[] patches(const Mesh input, const Mesh b, double tol, double minArea)
         seen[s] = true;
         while (stack.length)
         {
-            immutable t = stack[$ - 1];
-            stack = stack[0 .. $ - 1];
+            immutable t = stack.pop;
             auto p0 = a.vertex(a.tris[3 * t]), p1 = a.vertex(a.tris[3 * t + 1]), p2 = a.vertex(a.tris[3 * t + 2]);
             auto cr = (p1 - p0).cross(p2 - p0);
             immutable ar = cr.length / 2;

@@ -11,6 +11,7 @@ import std.format : format;
 import std.math : abs, acos, asin, atan, atan2, ceil, cos, floor, isNaN, PI, round, sin, sqrt, tan;
 
 import hackerscad.geom.mesh;
+import hackerscad.geom.stack;
 import hackerscad.geom.vec;
 
 /// The kinds of surface found.
@@ -117,8 +118,7 @@ Analysis analyse(const Mesh input)
         region[seed] = regions;
         while (stack.length)
         {
-            immutable t = stack[$ - 1];
-            stack = stack[0 .. $ - 1];
+            immutable t = stack.pop;
             foreach (k; 0 .. 3)
             {
                 auto other = edgeTris.across(t, k);
@@ -155,8 +155,7 @@ Analysis analyse(const Mesh input)
             done[seed] = true;
             while (stack.length)
             {
-                immutable t = stack[$ - 1];
-                stack = stack[0 .. $ - 1];
+                immutable t = stack.pop;
                 group ~= t;
                 foreach (k; 0 .. 3)
                 {
@@ -273,8 +272,7 @@ private uint[] nearlyFlat(const Mesh m, const uint[] tris, const Vec3[] normal, 
         bool[uint] done = [seed: true];
         while (stack.length)
         {
-            immutable t = stack[$ - 1];
-            stack = stack[0 .. $ - 1];
+            immutable t = stack.pop;
             group ~= t;
             foreach (k; 0 .. 3)
             {

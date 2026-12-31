@@ -14,7 +14,7 @@ import core.time : Duration, MonoTime;
 private immutable string[] modules = [
     "hackerscad.drawing.layout", "hackerscad.drawing.sheet", "hackerscad.examples", "hackerscad.geom.color",
     "hackerscad.geom.deviation", "hackerscad.geom.hull", "hackerscad.geom.mesh", "hackerscad.geom.meshfeatures",
-    "hackerscad.geom.noise", "hackerscad.geom.outlinefit", "hackerscad.geom.printability", "hackerscad.geom.spline",
+    "hackerscad.geom.noise", "hackerscad.geom.outlinefit", "hackerscad.geom.printability", "hackerscad.geom.spline", "hackerscad.geom.stack",
     "hackerscad.geom.tiling", "hackerscad.geom.vec", "hackerscad.geom.voxeldiff", "hackerscad.io.meshread",
     "hackerscad.io.outlines", "hackerscad.io.stl", "hackerscad.io.threemf", "hackerscad.kernel.cache",
     "hackerscad.kernel.occt.backend", "hackerscad.kernel.occt.perftest", "hackerscad.lang.errors",

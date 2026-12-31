@@ -8,6 +8,7 @@ import std.algorithm : max, min, sort;
 import std.math : ceil, floor, sqrt;
 
 import hackerscad.geom.mesh;
+import hackerscad.geom.stack;
 import hackerscad.geom.vec;
 
 /// One region where they differ.
@@ -95,8 +96,7 @@ Differences allDifferences(const Mesh a, const Mesh b, double h, double minVolum
         label[q0] = id;
         while (stack.length)
         {
-            immutable q = stack[$ - 1];
-            stack = stack[0 .. $ - 1];
+            immutable q = stack.pop;
             immutable ii = q % nx, jj = (q / nx) % ny, kk = q / (nx * ny);
             auto c = lo + Vec3((ii + 0.5) * h, (jj + 0.5) * h, (kk + 0.5) * h);
             g.lo = Vec3(min(g.lo.x, c.x - h / 2), min(g.lo.y, c.y - h / 2), min(g.lo.z, c.z - h / 2));

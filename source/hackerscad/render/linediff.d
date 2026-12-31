@@ -10,6 +10,7 @@ import std.algorithm : max, min, sort;
 import std.math : abs, ceil, cos, floor, sin, sqrt, PI;
 
 import hackerscad.geom.mesh;
+import hackerscad.geom.stack;
 import hackerscad.geom.vec;
 import hackerscad.render.raster : Image, Shot;
 
@@ -296,8 +297,7 @@ LineDiff lineDiff(const Mesh a, const Mesh b, const Direction[] directions, uint
             done[c0] = true;
             while (stack.length)
             {
-                immutable c = stack[$ - 1];
-                stack = stack[0 .. $ - 1];
+                immutable c = stack.pop;
                 views[] |= cells[kind][c][];
                 count++;
                 immutable ix = (c & ((1L << 21) - 1)) - (1L << 20), iy = ((c >> 21) & ((1L << 21) - 1)) - (1L << 20),
@@ -699,8 +699,7 @@ void dropSpecks(bool[] m, uint n, size_t least)
         seen[q0] = true;
         while (stack.length)
         {
-            immutable q = stack[$ - 1];
-            stack = stack[0 .. $ - 1];
+            immutable q = stack.pop;
             group ~= q;
             immutable x = cast(int)(q % n), y = cast(int)(q / n);
             foreach (dy; -1 .. 2)

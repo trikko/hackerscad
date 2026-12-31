@@ -6,6 +6,7 @@ import std.algorithm : max, min, sort;
 import std.math : abs;
 
 import hackerscad.geom.mesh;
+import hackerscad.geom.stack;
 import hackerscad.geom.vec;
 
 /// Points that have no hull: fewer than four, or all on a plane or a line.
@@ -139,8 +140,7 @@ Mesh convexHull(const(Vec3)[] points)
     uint round;
     while (stack.length)
     {
-        immutable f = stack[$ - 1];
-        stack = stack[0 .. $ - 1];
+        immutable f = stack.pop;
         if (!faces[f].alive || faces[f].outside.length == 0)
             continue;
         uint apex = faces[f].outside[0];
@@ -243,14 +243,14 @@ double[2][] convexHull2(const(double[2])[] input)
     foreach (q; p)   // lower chain
     {
         while (h.length >= 2 && cross(h[$ - 2], h[$ - 1], q) <= 0)
-            h = h[0 .. $ - 1];
+            h.pop;
         h ~= q;
     }
     immutable lower = h.length + 1;
     foreach_reverse (q; p[0 .. $ - 1])   // upper chain
     {
         while (h.length >= lower && cross(h[$ - 2], h[$ - 1], q) <= 0)
-            h = h[0 .. $ - 1];
+            h.pop;
         h ~= q;
     }
     return h.length > 1 ? h[0 .. $ - 1] : h;
