@@ -1312,11 +1312,14 @@ mixin template ControlMethods()
                     writeWhole(target, text());
                 catch (Exception e)
                     return reply(JValue.init, "cannot save: " ~ e.msg);
-                path = target;
+                immutable moved = target != path;
+                pathIs(target);
                 noFile = false;
                 diskTime = mtimeOf(path);
                 markSaved();
                 note("saved " ~ path);
+                if (moved)   // built again: the state of the model in its new file
+                    return whenIdle(() => reply(state(), null));
                 return reply(state(), null);
             }
         case "find":

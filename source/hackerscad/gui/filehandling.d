@@ -19,7 +19,7 @@ mixin template FileHandling()
             // the window follows the new name once the file is there
             writeWhole(named !is null ? named : path, text());
             if (named !is null)
-                path = named;
+                pathIs(named);
             noFile = false;
             diskTime = mtimeOf(path);
             markSaved();
@@ -33,6 +33,17 @@ mixin template FileHandling()
         }
         if (then !is null)
             then();
+    }
+
+    /// The model is now in `file`, saved there: built again, since where its parts, features and sketches are
+    /// in the code names the file, and imports go by its folder. (Code typed and not built: when it is built.)
+    void pathIs(string file)
+    {
+        if (file == path)
+            return;
+        path = file;
+        if (!codeStale)
+            scheduleEvaluation(0);
     }
 
     void saveAs(void delegate() then = null)
