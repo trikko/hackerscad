@@ -683,7 +683,7 @@ private Feature revolution(const Mesh m, const uint[] tris, const Vec3[] normal,
 /// they touch, their normal halfway between those faces' (within 5°).
 private void markChamfers(Feature[] fs)
 {
-    bool touches(const Feature a, const Feature b) =>
+    bool touches(ref const Feature a, ref const Feature b) =>
         a.lo.x <= b.hi.x + 0.05 && b.lo.x <= a.hi.x + 0.05 && a.lo.y <= b.hi.y + 0.05 && b.lo.y <= a.hi.y + 0.05
         && a.lo.z <= b.hi.z + 0.05 && b.lo.z <= a.hi.z + 0.05;
     immutable halfway = cos(5 * PI / 180);
@@ -691,17 +691,21 @@ private void markChamfers(Feature[] fs)
     {
         if (p.kind != Surface.plane)
             continue;
-        foreach (i, a; fs)
+        // the planes it touches, found once: over every pair of planes, a mesh of some thousands took minutes
+        size_t[] near;
+        foreach (i, ref a; fs)
+            if (i != pi && a.kind == Surface.plane && touches(p, a))
+                near ~= i;
+        foreach (n, i; near)
         {
-            if (a.kind != Surface.plane || i == pi || p.chamfer)
-                continue;
-            foreach (j; i + 1 .. fs.length)
+            auto a = &fs[i];
+            foreach (j; near[n + 1 .. $])
             {
-                auto b = fs[j];
-                if (j == pi || b.kind != Surface.plane || a.normal.dot(b.normal) > 0.9 || a.normal.dot(b.normal) < -0.9)
+                auto b = &fs[j];
+                if (a.normal.dot(b.normal) > 0.9 || a.normal.dot(b.normal) < -0.9)
                     continue;
                 auto mid = a.normal + b.normal;
-                if (mid.length < 1e-6 || p.normal.dot(mid / mid.length) < halfway || !touches(p, a) || !touches(p, b))
+                if (mid.length < 1e-6 || p.normal.dot(mid / mid.length) < halfway)
                     continue;
                 // across the strip: in its plane, square to the edge it bevels
                 auto edge = a.normal.cross(b.normal);
@@ -1247,4 +1251,29 @@ unittest
     assert(a.features.length == 1 && a.features[0].kind == Surface.plane && a.features[0].error > 0.02
         && a.features[0].error < 0.6, report(a));
     assert(report(a).canFind("nearly flat"), report(a));
+}
+
+unittest
+{
+    // 1600 small faces, 20 × 20 pyramids side by side: a moment, not minutes
+    import core.time : MonoTime, seconds;
+    Mesh m;
+    void tri(Vec3 a, Vec3 b, Vec3 c)
+    {
+        immutable base = cast(uint) m.vertexCount;
+        foreach (p; [a, b, c])
+            m.verts ~= [cast(float) p.x, cast(float) p.y, cast(float) p.z];
+        m.tris ~= [base, base + 1, base + 2];
+    }
+    foreach (i; 0 .. 20)
+        foreach (j; 0 .. 20)
+        {
+            immutable Vec3[4] q = [Vec3(i, j, 0), Vec3(i + 1, j, 0), Vec3(i + 1, j + 1, 0), Vec3(i, j + 1, 0)];
+            foreach (k; 0 .. 4)
+                tri(q[k], q[(k + 1) % 4], Vec3(i + 0.5, j + 0.5, 1.5));
+        }
+    immutable start = MonoTime.currTime;
+    auto a = analyse(m);
+    assert(MonoTime.currTime - start < 20.seconds);
+    assert(a.features.length == 1600);
 }
