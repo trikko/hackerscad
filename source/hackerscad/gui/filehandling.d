@@ -271,9 +271,11 @@ mixin template FileHandling()
         d.addResponse("reload", "_Reload");
         d.setResponseAppearance("reload", ResponseAppearance.Destructive);
         d.setCloseResponse("keep");
+        immutable asked = path;
         d.connectResponse(null, (string response) {
             diskPrompt = false;
-            if (response == "reload")
+            // an agent can open another file meanwhile: this text is not its
+            if (response == "reload" && path == asked)
                 reloadKeepingView(disk);
         });
         d.present(window);
