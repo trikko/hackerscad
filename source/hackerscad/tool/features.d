@@ -359,10 +359,11 @@ ScanResult scan(const Mesh mesh, string axis, double step)
                 r = !r;
         return r;
     }
+    auto slicer = Slicer(m, n, u, v);
     Level at(double t)
     {
         Level l;
-        auto loops = slice(m, n, flip ? -t : t, u, v);
+        auto loops = slicer.at(flip ? -t : t);
         double size = 1;
         foreach (lp; loops)
             foreach (p; lp)
@@ -440,6 +441,10 @@ ScanResult scan(const Mesh mesh, string axis, double step)
     }
     foreach (ref r; runs)
     {
+        // an outside that cannot last the millimetre the report asks for (a slope: a new one at every level) is
+        // only counted: its ends would take most of the scan's cuts
+        if (!r.hole && r.to - r.from + 2 * step < max(1.0, 2 * step))
+            continue;
         r.from = r.from - step / 2 <= lo ? lo : edge(r, r.from, r.from - step);
         r.to = r.to + step / 2 >= hi ? hi : edge(r, r.to, r.to + step);
     }

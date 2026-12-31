@@ -16,50 +16,130 @@ alias P2 = double[2];
 
 /// The closed outlines where a plane cuts a mesh, in the plane's axes `u`,
 /// `v` (2D points); the plane is {p : p · n = at}.
-P2[][] slice(const Mesh m, Vec3 n, double at, Vec3 u, Vec3 v)
+P2[][] slice(const Mesh m, Vec3 n, double at, Vec3 u, Vec3 v) => Slicer(m, n, u, v).at(at);
+
+/// A mesh cut again and again by parallel planes (a scan cuts it thousands of times): how far along `n` its
+/// vertices lie is worked out once, and each cut looks only at the triangles near its plane.
+struct Slicer
 {
-    // a vertex exactly on the plane would make the cut ambiguous: nudge the plane a hair
-    double size = 1;
-    foreach (i; 0 .. m.vertexCount)
-        size = max(size, m.vertex(i).length);
-    immutable eps = 1e-5 + 1e-7 * size;
-    foreach (i; 0 .. m.vertexCount)
-        if (abs(m.vertex(i).dot(n) - at) < eps)
-        {
-            at += 3 * eps;
-            break;
-        }
-    // the segments, one per triangle crossed, oriented so that the solid is on their left
-    P2[2][] segs;
-    foreach (t; 0 .. m.triangleCount)
+    private const(Mesh) m;
+    private Vec3 n, u, v;
+    private double size = 1;
+    private double[] along;     // each vertex's place along n
+    private double[] sorted;    // the same, in order
+    private double lo, thick;   // the slabs start at lo, each this thick
+    private uint[][] slabs;     // the triangles that reach into each, in the mesh's order
+
+    this(const Mesh m, Vec3 n, Vec3 u, Vec3 v)
     {
-        Vec3[3] p;
-        double[3] d;
-        foreach (k; 0 .. 3)
+        import std.algorithm : sort;
+        this.m = m;
+        this.n = n;
+        this.u = u;
+        this.v = v;
+        along = new double[m.vertexCount];
+        foreach (i, ref a; along)
         {
-            p[k] = m.vertex(m.tris[3 * t + k]);
-            d[k] = p[k].dot(n) - at;
+            immutable p = m.vertex(i);
+            size = max(size, p.length);
+            a = p.dot(n);
         }
-        Vec3[] cut;
-        foreach (k; 0 .. 3)
+        sorted = along.dup;
+        sorted.sort();
+        if (sorted.length == 0)
+            return;
+        lo = sorted[0];
+        // as many slabs as pay: tall triangles are in many of them, and the lists must not outgrow the mesh
+        size_t count = 512;
+        auto sizes = new size_t[count];
+        while (true)
         {
-            immutable a = k, b = (k + 1) % 3;
-            if ((d[a] < 0) != (d[b] < 0))
-                cut ~= p[a] + (p[b] - p[a]) * (d[a] / (d[a] - d[b]));
+            thick = max((sorted[$ - 1] - lo) / count, 1e-9);
+            sizes[0 .. count] = 0;
+            size_t all;
+            foreach (t; 0 .. m.triangleCount)
+            {
+                immutable r = reach(t, count);
+                all += r[1] - r[0] + 1;
+                foreach (s; r[0] .. r[1] + 1)
+                    sizes[s]++;
+            }
+            if (count == 1 || all <= 16 * m.triangleCount)
+                break;
+            count /= 2;
         }
-        if (cut.length != 2)
-            continue;
-        // the triangle's normal crossed with the plane's gives the direction along the outline
-        auto tn = (p[1] - p[0]).cross(p[2] - p[0]);
-        auto dir = n.cross(tn);
-        if ((cut[1] - cut[0]).dot(dir) < 0)
+        slabs = new uint[][count];
+        foreach (s, ref l; slabs)
+            l.reserve(sizes[s]);
+        foreach (t; 0 .. m.triangleCount)
         {
-            auto t2 = cut[0];
-            cut[0] = cut[1];
-            cut[1] = t2;
+            immutable r = reach(t, count);
+            foreach (s; r[0] .. r[1] + 1)
+                slabs[s] ~= cast(uint) t;
         }
-        segs ~= [[cut[0].dot(u), cut[0].dot(v)], [cut[1].dot(u), cut[1].dot(v)]];
     }
+
+    /// The first and the last slab triangle `t` reaches into.
+    private size_t[2] reach(size_t t, size_t count) const
+    {
+        immutable a = along[m.tris[3 * t]], b = along[m.tris[3 * t + 1]], c = along[m.tris[3 * t + 2]];
+        return [slabOf(min(a, b, c), count), slabOf(max(a, b, c), count)];
+    }
+
+    private size_t slabOf(double x, size_t count) const => cast(size_t) max(0.0, min(count - 1.0, (x - lo) / thick));
+
+    /// The outlines where the plane {p : p · n = at} cuts the mesh.
+    P2[][] at(double at) const
+    {
+        import std.range : assumeSorted;
+        if (slabs.length == 0)
+            return null;
+        // a vertex exactly on the plane would make the cut ambiguous: nudge the plane a hair
+        immutable eps = 1e-5 + 1e-7 * size;
+        auto above = assumeSorted(sorted).upperBound(at - eps);
+        if (above.length && above[0] - at < eps)
+            at += 3 * eps;
+        if (at < sorted[0] || at > sorted[$ - 1])
+            return null;
+        // the segments, one per triangle crossed, oriented so that the solid is on their left
+        P2[2][] segs;
+        foreach (t; slabs[slabOf(at, slabs.length)])
+        {
+            double[3] d;
+            foreach (k; 0 .. 3)
+                d[k] = along[m.tris[3 * t + k]] - at;
+            if ((d[0] < 0) == (d[1] < 0) && (d[1] < 0) == (d[2] < 0))
+                continue;
+            Vec3[3] p;
+            foreach (k; 0 .. 3)
+                p[k] = m.vertex(m.tris[3 * t + k]);
+            // one corner is on one side and two on the other: two sides are crossed
+            Vec3[2] cut;
+            size_t crossed;
+            foreach (k; 0 .. 3)
+            {
+                immutable a = k, b = (k + 1) % 3;
+                if ((d[a] < 0) != (d[b] < 0))
+                    cut[crossed++] = p[a] + (p[b] - p[a]) * (d[a] / (d[a] - d[b]));
+            }
+            // the triangle's normal crossed with the plane's gives the direction along the outline
+            auto tn = (p[1] - p[0]).cross(p[2] - p[0]);
+            auto dir = n.cross(tn);
+            if ((cut[1] - cut[0]).dot(dir) < 0)
+            {
+                auto t2 = cut[0];
+                cut[0] = cut[1];
+                cut[1] = t2;
+            }
+            segs ~= [[cut[0].dot(u), cut[0].dot(v)], [cut[1].dot(u), cut[1].dot(v)]];
+        }
+        return chained(segs, size);
+    }
+}
+
+/// The segments of a cut joined into closed outlines; `size`: how far from the origin the mesh reaches.
+private P2[][] chained(const P2[2][] segs, double size)
+{
     // chained by their ends, whichever way each one points: a sliver of a triangle (meshes have them where
     // they were mended) has no reliable normal, and its segment may point back; each outline is then turned
     // the way most of its length points
@@ -1183,4 +1263,40 @@ unittest
     auto sh = classify(fit(o, 0.005));
     assert(sh.kind == "notched circle", sh.toString ~ "\n" ~ describe([fit(o, 0.005)]));
     assert(abs(sh.a - 3.3) < 0.01 && abs(sh.r - 0.5) < 0.02 && abs(sh.angle - PI / 2) < 0.05, sh.toString);
+}
+
+unittest
+{
+    // a Slicer's cuts, at any height, are those of the whole mesh gone through: a cone of flat rings (small
+    // triangles, each in a slab or two) beside a prism (tall ones, in all of them), above and below them nothing
+    Mesh m;
+    void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d)
+    {
+        immutable i = cast(uint) m.vertexCount;
+        foreach (p; [a, b, c, d])
+            m.verts ~= [cast(float) p.x, cast(float) p.y, cast(float) p.z];
+        m.tris ~= [i, i + 1, i + 2, i, i + 2, i + 3];
+    }
+    enum rings = 40, sides = 24;
+    Vec3 on(double r, int s, double z) => Vec3(r * cos(2 * PI * s / sides), r * sin(2 * PI * s / sides), z);
+    foreach (k; 0 .. rings)
+        foreach (s; 0 .. sides)
+            quad(on(10 - 0.2 * k, s, 0.5 * k), on(10 - 0.2 * k, s + 1, 0.5 * k), on(9.8 - 0.2 * k, s + 1, 0.5 * k + 0.5),
+                on(9.8 - 0.2 * k, s, 0.5 * k + 0.5));
+    immutable Vec3[4] foot = [Vec3(20, 0, 0), Vec3(24, 0, 0), Vec3(24, 4, 0), Vec3(20, 4, 0)];
+    immutable up = Vec3(0, 0, 20);
+    foreach (s; 0 .. 4)
+        quad(foot[s], foot[(s + 1) % 4], foot[(s + 1) % 4] + up, foot[s] + up);
+    auto welded = m.welded(1e-5);
+    auto slicer = Slicer(welded, Vec3(0, 0, 1), Vec3(1, 0, 0), Vec3(0, 1, 0));
+    foreach (i; 0 .. 57)
+    {
+        immutable z = 0.1 + 0.35 * i;   // on a ring's edge too
+        auto loops = slicer.at(z);
+        assert(loops.length == 2, format("%d outlines at %g", loops.length, z));
+        immutable r = 10 - 0.4 * z, cone = sides / 2 * r * r * sin(2 * PI / sides);
+        immutable all = abs(area(loops[0])) + abs(area(loops[1]));
+        assert(abs(all - cone - 16) < 0.01, format("area %s at %g, not %s", all, z, cone + 16));
+    }
+    assert(slicer.at(-1).length == 0 && slicer.at(21).length == 0);
 }
