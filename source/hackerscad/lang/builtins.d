@@ -6,7 +6,7 @@ import std.conv : to, ConvException;
 import std.format : format;
 import std.math : PI, E, abs, sqrt, floor, ceil, round, sin, cos, tan, asin, acos, atan, atan2, isFinite, exp, log, log10, log2, hypot;
 import std.algorithm : all, any, canFind, countUntil, filter, map, sort, max, min;
-import std.array : array, join;
+import std.array : Appender, array, join;
 import std.uni : toLower;
 static import std.string;
 import std.algorithm : startsWith, swap;
@@ -533,8 +533,17 @@ void installPrelude(Interp it, Env env)
     });
     def("join", (ref CallArgs a) {
         auto xs = arrayArg(a, 0, "join");
-        auto sep = a.positional.length > 1 ? a.positional[1].toString : "";
-        return Value.of(xs.map!(v => v.toString).join(sep));
+        auto sep = a.positional.length > 1 ? a.positional[1].toString(a.span) : "";
+        Appender!string r;
+        foreach (i, v; xs)
+        {
+            auto t = v.toString(a.span);
+            checkText(r.data.length + sep.length + t.length, a.span);
+            if (i)
+                r ~= sep;
+            r ~= t;
+        }
+        return Value.of(r.data);
     });
     def("rgb", (ref CallArgs a) {
         // rgb(r, g, b) with 0…255 channels, rgb(r, g, b, alpha: 0.5) for a transparent colour
@@ -2995,7 +3004,11 @@ string shown(Interp it, Value v, Span span)
     switch (v.kind)
     {
     case Kind.array:
-        return "[" ~ v.arr.map!(x => x.kind == Kind.str ? `"` ~ x.s ~ `"` : shown(it, x, span)).join(", ") ~ "]";
+        {
+            auto t = ValueText(span, (Value x) => shown(it, x, span));
+            t.put(v);
+            return t.text.data;
+        }
     case Kind.selector:
         if (v.sel.of is null || v.sel.of.brep is null)
             return v.toString;
@@ -3026,7 +3039,7 @@ string shown(Interp it, Value v, Span span)
             return format("Solid %s, volume %s mm³", size, g(k.volume(s.brep)));
         }
     default:
-        return v.toString;
+        return v.toString(span);
     }
 }
 
@@ -7766,7 +7779,7 @@ Value convert(Interp it, ref CallArgs a)
     }
     switch (target)
     {
-    case "string": return Value.of(v.toString);
+    case "string": return Value.of(v.toString(a.span));
     case "int", "long":
         {
             double x;
@@ -7850,7 +7863,10 @@ string formatValues(ref CallArgs a)
         }
         switch (fmt[j])
         {
-        case 's': r ~= format(spec, v.toString); break;
+        case 's':
+            r ~= format(spec, v.toString(a.span));
+            checkText(r.length, a.span);
+            break;
         case 'd':
             {
                 if (!v.isNum) throw new HcadError(Code.type, "%d needs a number", a.span);

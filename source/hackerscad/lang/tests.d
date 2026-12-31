@@ -7494,3 +7494,24 @@ unittest
         "[0, 3, 6, 1, 4, 2, 5][1, 2][5][]");
     expectOut("auto xs = iota(0, 1000).map(x => x * 7919 % 1000).sort; writeln(iota(0, 1000).all(i => xs[i] == i));", "true");
 }
+
+unittest
+{
+    // a text doubled in a loop, however it is made, and a list nested in itself stop at a limit (they took all
+    // the memory, or the stack)
+    foreach (code; [`auto s = "ab"; foreach (i; 0 .. 40) s = "$(s)$(s)";`,
+        `auto s = "ab"; foreach (i; 0 .. 40) s = format("%s%s", s, s);`,
+        `auto s = "ab"; foreach (i; 0 .. 40) s = [s, s].join;`,
+        "auto a = [1]; foreach (i; 0 .. 40) a = [a, a]; writeln(a);",
+        "auto a = [1]; foreach (i; 0 .. 40) a = [a, a]; auto s = a.to!string;",
+        "auto a = [1]; foreach (i; 0 .. 100000) a = [a]; writeln(a);",
+        "auto a = [1]; foreach (i; 0 .. 100000) a = [a]; auto s = \"$(a)\";"])
+    {
+        auto e = errorIn(code);
+        assert(e.code == Code.limit && e.span.line == 3, code ~ ": " ~ e.message);
+    }
+    // what a list holds is still written the same way
+    expectOut(`writeln([[1, 2], ["a", "b"]], ["k": [1.mm]], P(["x"])); writeln([box(1, 2, 3)], P(box(1, 1, 1)));`,
+        `[[1, 2], ["a", "b"]][k: [1 mm]]P(v: ["x"])` ~ "\n[Solid 1 × 2 × 3 mm, volume 6 mm³]P(v: Solid)",
+        "struct P { auto v = 0; }");
+}

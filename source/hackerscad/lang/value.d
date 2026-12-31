@@ -364,8 +364,19 @@ struct Value
         }
     }
 
-    /// D-like textual form, used by writeln and text().
-    string toString() const
+    /// D-like textual form, used by writeln and text(). `span` is where it is asked for: the error's place when
+    /// it is too long or nested too deep.
+    string toString(Span span = Span.init) const
+    {
+        if (kind != Kind.array && kind != Kind.aa && kind != Kind.struct_)
+            return plainText;
+        auto t = ValueText(span);
+        t.put(this);
+        return t.text.data;
+    }
+
+    /// The text of a value that holds no others.
+    private string plainText() const
     {
         final switch (kind)
         {
@@ -379,21 +390,7 @@ struct Value
                 double[] c = [v.v.x, v.v.y, v.v.z][0 .. v.n];
                 return "[" ~ c.map!(x => formatNum(x, v.dim.ang ? Dim.none : v.dim, false)).join(", ") ~ "]";
             }
-        case Kind.array: return "[" ~ arr.map!(x => x.kind == Kind.str ? `"` ~ x.s ~ `"` : x.toString).join(", ") ~ "]";
-        case Kind.aa:
-            {
-                string[] parts;
-                foreach (k, val; aa.vals)
-                    parts ~= aa.keys[k].toString ~ ": " ~ val.toString;
-                return "[" ~ parts.join(", ") ~ "]";
-            }
-        case Kind.struct_:
-            {
-                string[] parts;
-                foreach (i, f; st.def.fields)
-                    parts ~= f.name ~ ": " ~ st.fields[i].toString;
-                return st.def.name ~ "(" ~ parts.join(", ") ~ ")";
-            }
+        case Kind.array, Kind.aa, Kind.struct_: assert(0);   // written by ValueText
         case Kind.func: return "function " ~ fn.name;
         case Kind.builtin: return "function " ~ bi.name;
         case Kind.bound: return "function";
@@ -405,6 +402,96 @@ struct Value
         case Kind.face: return "Face";
         case Kind.object_: return (cast() obj).describe();
         }
+    }
+}
+
+/// The most characters a text holds: as many as a list has elements (Limits.arrayLength).
+enum size_t maxText = 10_000_000;
+
+/// Refuses a text longer than maxText: doubled in a loop it would take all the memory in a few steps.
+void checkText(size_t length, Span span)
+{
+    if (length > maxText)
+        throw new HcadError(Code.limit, format("a text longer than %s characters", maxText), span);
+}
+
+/// Writes the text of a value and of those it holds, within what the memory and the stack take: a list of
+/// lists of lists… doubles its text at each level, and one put in another in a loop is as deep as the loop is
+/// long.
+struct ValueText
+{
+    import std.array : Appender;
+
+    Span span;
+    string delegate(Value) leaf;   /// the text of a list's elements that are no lists; null: their own
+    Appender!string text;
+    private uint depth;
+
+    enum maxDepth = 1000;
+
+    void put(const Value v)
+    {
+        void add(string s)
+        {
+            checkText(text.data.length + s.length, span);
+            text ~= s;
+        }
+        if (++depth > maxDepth)
+            throw new HcadError(Code.limit, format("a value nested more than %d levels deep", maxDepth), span);
+        scope (exit)
+            depth--;
+        switch (v.kind)
+        {
+        case Kind.array:
+            add("[");
+            foreach (i, ref x; v.arr)
+            {
+                if (i)
+                    add(", ");
+                if (x.kind == Kind.str)
+                    add(`"` ~ x.s ~ `"`);
+                else if (leaf is null || x.kind == Kind.array)
+                    put(x);
+                else
+                    add(leaf(cast() x));
+            }
+            add("]");
+            break;
+        case Kind.aa:
+            add("[");
+            bool more;
+            foreach (k, ref x; v.aa.vals)
+            {
+                if (more)
+                    add(", ");
+                more = true;
+                add(v.aa.keys[k].plainText ~ ": ");
+                nested(x);
+            }
+            add("]");
+            break;
+        case Kind.struct_:
+            add(v.st.def.name ~ "(");
+            foreach (i, f; v.st.def.fields)
+            {
+                add((i ? ", " : "") ~ f.name ~ ": ");
+                nested(v.st.fields[i]);
+            }
+            add(")");
+            break;
+        default:
+            add(v.plainText);
+        }
+    }
+
+    /// A value in a table or a struct: with its own text all the way down.
+    private void nested(const ref Value v)
+    {
+        auto outer = leaf;
+        leaf = null;
+        scope (exit)
+            leaf = outer;
+        put(v);
     }
 }
 

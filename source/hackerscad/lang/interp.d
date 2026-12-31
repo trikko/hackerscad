@@ -1396,7 +1396,7 @@ final class Interp
         {
             if (!eval(a.cond, env).condition(a.cond.span))
             {
-                auto msg = a.message ? eval(a.message, env).toString : "assertion failed";
+                auto msg = a.message ? eval(a.message, env).toString(a.span) : "assertion failed";
                 throw new HcadError(Code.assertion, msg, a.span);
             }
             return Flow.normal;
@@ -1629,7 +1629,10 @@ final class Interp
         {
             string r = is_.parts[0];
             foreach (i, x; is_.exprs)
-                r ~= eval(x, env).toString ~ is_.parts[i + 1];
+            {
+                r ~= eval(x, env).toString(x.span) ~ is_.parts[i + 1];
+                checkText(r.length, is_.span);
+            }
             return Value.of(r);
         }
         if (auto b = as!Binary(e))
@@ -2155,7 +2158,7 @@ final class Interp
             // a string joined with anything else takes its textual form
             if (l.kind == Kind.str || r.kind == Kind.str)
             {
-                auto t = l.toString ~ r.toString;
+                auto t = l.toString(span) ~ r.toString(span);
                 fits(t.length);
                 return Value.of(t);
             }
