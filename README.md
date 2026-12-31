@@ -281,7 +281,7 @@ bottom, as 3MF"*.
 
 ## Building
 
-Linux and macOS: install LDC and dub, OpenCascade 7.9, GTK 4, libadwaita,
+Linux and macOS: install LDC and dub, OpenCascade 7.9 or 8.0, GTK 4, libadwaita,
 GtkSourceView 5, then:
 
 ```sh
@@ -296,13 +296,17 @@ two to ten times slower on large meshes.
 
 The first build compiles the OpenCascade shim (`tools/build-native.sh`).
 
+The packages are made with OpenCascade 8.0.2, about a quarter faster than 7.9.
+Where the system has an older one, `tools/build-occt.sh` builds it into
+`build/occt`, and hackerscad then uses it (the first time, `dub build --force`).
+
 Packages:
 
 ```sh
 packaging/linux/build-appimage.sh   # AppImage, built in an Ubuntu 24.04 container (podman)
 tools/setup-win-cross.sh            # once: the Windows toolchain and libraries, in build/win
 packaging/windows/package.sh        # Windows zip, built on Linux; try it with Wine
-packaging/macos/build-occt.sh       # macOS: OpenCascade into build/occt, without the fused multiply-adds that make its mesher loop
+tools/build-occt.sh                 # macOS, before the bundle: OpenCascade into build/occt
 packaging/macos/package.sh          # macOS app bundle, on a Mac with Homebrew
 tools/docs.sh                       # regenerate the agent documentation in docs/
 ```

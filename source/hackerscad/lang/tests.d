@@ -2176,7 +2176,7 @@ unittest
     assert(waveCut > 25 && waveCut < 45, format("%s; %s; %s", waveCut, made("block"), made("soft")));
     // their meshes closed, as a view's and then an export's at another quality (on macOS, with an
     // OpenCascade built with fused multiply-adds, a fillet's face came out with a hole, or its mesher
-    // looped: see packaging/macos/build-occt.sh)
+    // looped: see tools/build-occt.sh)
     {
         import hackerscad.tool.exporter : EdgeFaults, edgeFaults;
         foreach (name; ["round", "soft"])

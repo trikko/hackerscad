@@ -57,7 +57,9 @@ subPackage {
 	// the C++ runtime differs per system
 	libs "stdc++" platform="linux"
 	libs "c++" platform="osx"
-	// OpenCascade: ours when built (packaging/macos/build-occt.sh), else Homebrew's
+	// OpenCascade: ours when built (tools/build-occt.sh), else the system's (on macOS Homebrew's). On Linux
+	// tools/build-native.sh writes the options, none without ours: no path of this folder in a package then
+	lflags "@$PACKAGE_DIR/build/native/occt.ld-options" platform="linux"
 	lflags "-L$PACKAGE_DIR/build/occt/lib" "-rpath" "$PACKAGE_DIR/build/occt/lib" platform="osx"
 	// room in the executables for the longer library paths packaging/macos/package.sh writes
 	lflags "-headerpad_max_install_names" platform="osx"

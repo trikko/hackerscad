@@ -5,19 +5,27 @@
 # that, on 7.9.3, removes each boundary edge twice in BRepFill_Filling's
 # WireFromList, so every fill() crashed on Windows. Only the modules
 # hackerscad links; freetype is MSYS2's.
+# WORKAROUND (OpenCascade 8.0.2, NCollection_IncAllocator.cxx): it uses
+# std::lock_guard without including <mutex>, which this libc++ does not bring
+# in by itself: included everywhere. To check: take "-include mutex" away.
 # Usage: packaging/windows/build-occt.sh   (after tools/setup-win-cross.sh;
 # needs cmake and ninja)
 set -e
 cd "$(dirname "$0")/../.."
-version=7.9.3
+version=8.0.2
+sha=4b3ecaa559cd4f772a8a763668ca692bf79a36b05c41e8871139eb8d4625de9c
 win="$PWD/build/win"
 prefix="$win/occt"
 work="$win/occt-src"
 tc="$(ls -d "$win"/llvm-mingw-*/ | head -1)"
 sys="$win/msys/clang64"
 mkdir -p "$work"
-[ -f "$work/OCCT-${version//./_}/CMakeLists.txt" ] || curl -fsSL \
-    "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V${version//./_}.tar.gz" | tar xz -C "$work"
+if ! [ -f "$work/OCCT-${version//./_}/CMakeLists.txt" ]; then
+    curl -fsSL --retry 3 -o "$work/occt.tar.gz" \
+        "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V${version//./_}.tar.gz"
+    echo "$sha  $work/occt.tar.gz" | sha256sum -c -
+    tar xzf "$work/occt.tar.gz" -C "$work"
+fi
 cmake -S "$work/OCCT-${version//./_}" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_C_COMPILER="${tc}bin/x86_64-w64-mingw32-clang" -DCMAKE_CXX_COMPILER="${tc}bin/x86_64-w64-mingw32-clang++" \
@@ -26,7 +34,7 @@ cmake -S "$work/OCCT-${version//./_}" -B "$work/build" -G Ninja -DCMAKE_BUILD_TY
     -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
     -DINSTALL_DIR="$prefix" -DCMAKE_INSTALL_PREFIX="$prefix" -DINSTALL_DIR_LAYOUT=Unix \
     -DBUILD_LIBRARY_TYPE=Shared \
-    -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
+    -DCMAKE_C_FLAGS=-ffp-contract=off "-DCMAKE_CXX_FLAGS=-ffp-contract=off -include mutex" \
     -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF \
     -DBUILD_MODULE_ApplicationFramework=OFF -DBUILD_MODULE_Draw=OFF -DBUILD_MODULE_DETools=OFF \
     -DBUILD_DOC_Overview=OFF -DUSE_TK=OFF -DUSE_TBB=OFF -DUSE_VTK=OFF -DUSE_FREEIMAGE=OFF \

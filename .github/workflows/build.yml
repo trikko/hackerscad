@@ -232,22 +232,22 @@ jobs:
         id: occt
         with:
           path: build/occt
-          key: occt-macos-15-${{ hashFiles('packaging/macos/build-occt.sh') }}
+          key: occt-macos-15-${{ hashFiles('tools/build-occt.sh') }}
       - name: OpenCascade
         if: steps.occt.outputs.cache-hit != 'true'
-        run: packaging/macos/build-occt.sh
+        run: tools/build-occt.sh
       - uses: actions/cache/save@v6
         if: steps.occt.outputs.cache-hit != 'true'
         with:
           path: build/occt
-          key: occt-macos-15-${{ hashFiles('packaging/macos/build-occt.sh') }}
+          key: occt-macos-15-${{ hashFiles('tools/build-occt.sh') }}
       - uses: actions/cache@v6
         with:
           path: |
             ~/.dub
             build/native
-          key: macos-${{ hashFiles('brew-versions.txt', 'dub.selections.json', 'tools/build-native.sh', 'packaging/macos/build-occt.sh') }}-${{ hashFiles('source/hackerscad/kernel/occt/shim.*') }}
-          restore-keys: macos-${{ hashFiles('brew-versions.txt', 'dub.selections.json', 'tools/build-native.sh', 'packaging/macos/build-occt.sh') }}-
+          key: macos-${{ hashFiles('brew-versions.txt', 'dub.selections.json', 'tools/build-native.sh', 'tools/build-occt.sh') }}-${{ hashFiles('source/hackerscad/kernel/occt/shim.*') }}
+          restore-keys: macos-${{ hashFiles('brew-versions.txt', 'dub.selections.json', 'tools/build-native.sh', 'tools/build-occt.sh') }}-
       - name: Test
         run: |
           dub test :core --compiler=ldc2
