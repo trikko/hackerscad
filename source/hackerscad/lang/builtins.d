@@ -140,8 +140,16 @@ void installPrelude(Interp it, Env env)
     }
 
     // ---- output and strings
-    def("writeln", (ref CallArgs a) { it.print(a.positional.map!(v => shown(it, v, a.span)).join, a.span); return Value.void_; });
-    def("write", (ref CallArgs a) { it.print(a.positional.map!(v => shown(it, v, a.span)).join, a.span, false); return Value.void_; });
+    def("writeln", (ref CallArgs a) {
+        onlyPositional(a, "writeln");
+        it.print(a.positional.map!(v => shown(it, v, a.span)).join, a.span);
+        return Value.void_;
+    });
+    def("write", (ref CallArgs a) {
+        onlyPositional(a, "write");
+        it.print(a.positional.map!(v => shown(it, v, a.span)).join, a.span, false);
+        return Value.void_;
+    });
     def("format", (ref CallArgs a) => Value.of(formatValues(a)));
     def("to", (ref CallArgs a) => convert(it, a));
 
@@ -298,7 +306,10 @@ void installPrelude(Interp it, Env env)
     });
 
     // ---- vectors
-    def("vec", (ref CallArgs a) => arrayToVec(it, a.positional, a.caller, a.span));
+    def("vec", (ref CallArgs a) {
+        onlyPositional(a, "vec");
+        return arrayToVec(it, a.positional, a.caller, a.span);
+    });
     def("dot", (ref CallArgs a) {
         auto x = Args(it, a, "dot", ["a", "b"]);
         auto p = x.vecAny("a"), q = x.vecAny("b");
@@ -353,6 +364,7 @@ void installPrelude(Interp it, Env env)
     });
     // functions are ordinary arguments: xs.map(x => x * 2), xs.filter(f)
     def("map", (ref CallArgs a) {
+        onlyPositional(a, "map", 2);
         auto xs = arrayArg(a, 0, "map");
         auto f = fnArg(a, 1, "map", "x => …");
         Value[] r;
@@ -362,6 +374,7 @@ void installPrelude(Interp it, Env env)
         return Value.of(r);
     });
     def("filter", (ref CallArgs a) {
+        onlyPositional(a, "filter", 2);
         auto xs = arrayArg(a, 0, "filter");
         auto f = fnArg(a, 1, "filter", "x => condition");
         Value[] r;
@@ -376,6 +389,7 @@ void installPrelude(Interp it, Env env)
         return kept;
     });
     def("fold", (ref CallArgs a) {
+        onlyPositional(a, "fold", 3);
         // xs.fold((acc, x) => …) or xs.fold((acc, x) => …, seed)
         auto xs = arrayArg(a, 0, "fold");
         auto f = fnArg(a, 1, "fold", "(acc, x) => …");
@@ -395,6 +409,7 @@ void installPrelude(Interp it, Env env)
         return acc;
     });
     def("sum", (ref CallArgs a) {
+        onlyPositional(a, "sum", 2);
         noTemplate(a, "sum");
         auto xs = arrayArg(a, 0, "sum");
         if (a.positional.length > 1)
@@ -422,11 +437,13 @@ void installPrelude(Interp it, Env env)
         return acc;
     });
     def("fuse", (ref CallArgs a) {
+        onlyPositional(a, "fuse");
         noTemplate(a, "fuse");
         Value[] xs = a.positional.length == 1 && a.positional[0].kind == Kind.array ? a.positional[0].arr : a.positional;
         return unionAll(it, xs, a.span);
     });
     def("any", (ref CallArgs a) {
+        onlyPositional(a, "any", 2);
         auto xs = arrayArg(a, 0, "any");
         auto f = fnArg(a, 1, "any", "x => condition");
         foreach (v; xs)
@@ -435,6 +452,7 @@ void installPrelude(Interp it, Env env)
         return Value.of(false);
     });
     def("all", (ref CallArgs a) {
+        onlyPositional(a, "all", 2);
         auto xs = arrayArg(a, 0, "all");
         auto f = fnArg(a, 1, "all", "x => condition");
         foreach (v; xs)
@@ -443,6 +461,7 @@ void installPrelude(Interp it, Env env)
         return Value.of(true);
     });
     def("count", (ref CallArgs a) {
+        onlyPositional(a, "count", 2);
         noTemplate(a, "count");
         auto xs = arrayArg(a, 0, "count");
         if (a.positional.length < 2)
@@ -455,6 +474,7 @@ void installPrelude(Interp it, Env env)
         return Value.integer(n);
     });
     def("canFind", (ref CallArgs a) {
+        onlyPositional(a, "canFind", 2);
         // xs.canFind(value) or xs.canFind(x => condition)
         noTemplate(a, "canFind");
         auto xs = arrayArg(a, 0, "canFind");
@@ -467,6 +487,7 @@ void installPrelude(Interp it, Env env)
         return Value.of(false);
     });
     def("sort", (ref CallArgs a) {
+        onlyPositional(a, "sort", 2);
         // xs.sort or xs.sort((a, b) => a > b)
         noTemplate(a, "sort");
         auto xs = arrayArg(a, 0, "sort").dup;
@@ -494,21 +515,28 @@ void installPrelude(Interp it, Env env)
         return Value.of(from);
     });
     def("reverse", (ref CallArgs a) {
+        onlyPositional(a, "reverse", 1);
         import std.range : retro;
         return Value.of(arrayArg(a, 0, "reverse").retro.array);
     });
     def("retro", (ref CallArgs a) {
+        onlyPositional(a, "retro", 1);
         import std.range : retro;
         return Value.of(arrayArg(a, 0, "retro").retro.array);
     });
-    def("array", (ref CallArgs a) => Value.of(arrayArg(a, 0, "array")));
+    def("array", (ref CallArgs a) {
+        onlyPositional(a, "array", 1);
+        return Value.of(arrayArg(a, 0, "array"));
+    });
     def("enumerate", (ref CallArgs a) {
+        onlyPositional(a, "enumerate", 1);
         Value[] r;
         foreach (i, v; arrayArg(a, 0, "enumerate"))
             r ~= Value.of([Value.integer(i), v]);
         return Value.of(r);
     });
     def("zip", (ref CallArgs a) {
+        onlyPositional(a, "zip");
         Value[][] lists;
         foreach (i; 0 .. a.positional.length)
             lists ~= arrayArg(a, i, "zip");
@@ -519,6 +547,7 @@ void installPrelude(Interp it, Env env)
         return Value.of(r);
     });
     def("cartesianProduct", (ref CallArgs a) {
+        onlyPositional(a, "cartesianProduct");
         Value[][] acc = [[]];
         foreach (i; 0 .. a.positional.length)
         {
@@ -534,6 +563,7 @@ void installPrelude(Interp it, Env env)
         return Value.of(acc.map!(t => Value.of(t)).array);
     });
     def("join", (ref CallArgs a) {
+        onlyPositional(a, "join", 2);
         auto xs = arrayArg(a, 0, "join");
         auto sep = a.positional.length > 1 ? a.positional[1].toString(a.span) : "";
         Appender!string r;
@@ -7319,6 +7349,7 @@ bool selectorMember(Interp it, SelectorVal sel, string name, Span span, out Valu
     case "filter":
         // edges.filter(e => e.isParallel(Z)), faces.filter(f => f.area > 100.mm ^^ 2)
         return fn((ref CallArgs a) {
+            onlyPositional(a, "filter", 2);
             auto f = fnArg(a, 1, "filter", sel.faces ? "f => condition" : "e => condition");
             auto r = copy(sel);
             r.predicates ~= f;
@@ -7731,6 +7762,18 @@ Value call2(Interp it, Value f, Value x, Value y, Span span)
     return it.callValue(f, a, span);
 }
 
+/// For the functions that read their arguments by place alone: a name, or more than `most` (after UFCS, what is
+/// before the dot is the first), would be ignored without a word.
+void onlyPositional(ref CallArgs a, string name, size_t most = size_t.max)
+{
+    if (a.namedOrder.length)
+        throw new HcadError(Code.unknownArg, format("unknown argument '%s': %s takes its arguments by position, without "
+            ~ "names", a.namedOrder[0], name), a.namedSpans[a.namedOrder[0]]);
+    if (a.positional.length > most)
+        throw new HcadError(Code.arity, format("%s takes at most %d argument%s, %d given", name, most, most == 1 ? "" : "s",
+            a.positional.length), most < a.positionalSpans.length ? a.positionalSpans[most] : a.span);
+}
+
 void noTemplate(ref CallArgs a, string name)
 {
     if (a.templateArgs.length)
@@ -7759,6 +7802,7 @@ Value[] arrayArg(ref CallArgs a, size_t i, string name)
 
 Value num(ref CallArgs a, string name)
 {
+    onlyPositional(a, name);
     if (a.positional.length != 1 || !a.positional[0].isNum)
         throw new HcadError(Code.type, format("%s takes one number", name), a.span);
     return a.positional[0];
@@ -7783,6 +7827,7 @@ double angleArg(ref CallArgs a, string name)
 
 Value extreme(Interp it, ref CallArgs a, string name, bool biggest)
 {
+    onlyPositional(a, name);
     Value[] xs = a.positional.length == 1 && a.positional[0].kind == Kind.array ? a.positional[0].arr : a.positional;
     if (xs.length == 0)
         throw new HcadError(Code.arity, name ~ " needs at least one value", a.span);
@@ -7795,6 +7840,7 @@ Value extreme(Interp it, ref CallArgs a, string name, bool biggest)
 
 Value convert(Interp it, ref CallArgs a)
 {
+    onlyPositional(a, "to");
     if (a.templateArgs.length != 1 || a.positional.length != 1)
         throw new HcadError(Code.arity, "use to!T(value), e.g. to!string(x) or x.to!int", a.span);
     auto t = a.templateArgs[0];
@@ -7857,6 +7903,7 @@ Value convert(Interp it, ref CallArgs a)
 
 string formatValues(ref CallArgs a)
 {
+    onlyPositional(a, "format");
     if (a.positional.length == 0 || a.positional[0].kind != Kind.str)
         throw new HcadError(Code.arity, "format needs a format string", a.span);
     auto fmt = a.positional[0].s;

@@ -7660,3 +7660,16 @@ unittest
     expectErr("iota(0.0, 1.0, 1e-300);", Code.limit);
     expectErr("iota(1.0 / 0);", Code.limit);
 }
+
+unittest
+{
+    // the list functions say an argument they do not take: a seed or a separator given by name was ignored
+    foreach (code; ["[1, 2].fold((a, b) => a + b, seed: 10)", "[1, 2].sum(seed: 10)", `["a", "b"].join(sep: "-")`,
+        "[3, 1].sort(less: (a, b) => a > b)", "min(3, 2, c: 1)", "writeln(1, x: 5)", "sqrt(4, x: 1)", "vec(1, 2, z: 3)",
+        `format("%s", 1, x: 2)`, "zip([1], b: [2])", "5.to!string(x: 1)", "edges.filter(e => true, x: 1)"])
+        expectErr(code ~ ";", Code.unknownArg);
+    foreach (code; ["[1, 2].map(a => a, b => b)", "[1, 2].filter(a => true, 1)", "[1].reverse(2)", "[1].array(2)",
+        "[1, 2].sum(1, 2)", "[1].join(1, 2)", "[1].fold((a, b) => a, 1, 2)", "[1].enumerate(1)"])
+        expectErr(code ~ ";", Code.arity);
+    expectOut("writeln([1, 2].fold((a, b) => a + b, 10), [1, 2].sum(10), [1, 2].join(3), min(3, 2, 1), max([1, 2]));", "131313212");
+}
