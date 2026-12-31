@@ -6892,8 +6892,11 @@ private:
         if (codeStale && fromModel)
         {
             build();
+            immutable why = "the code changed since the model was built: built now, do that again on the new model";
+            refuse(why);
+            // again once the caller is done: it clears the message, thinking the edit written
             idleAdd(PRIORITY_DEFAULT, () {
-                info("the code changed since the model was built: built now, do that again on the new model");
+                info(why);
                 return false;
             });
             return;
