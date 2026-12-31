@@ -7311,3 +7311,14 @@ unittest
     // a letter of two bytes cut in two prints as �: the log is always valid text
     assert(output(`writeln("è"[0], "x");`) == "\uFFFDx" && output(`writeln("è"[0 .. 2]);`) == "è");
 }
+
+unittest
+{
+    // open on five sides or more, the cavity goes out through each of them (it stayed closed, and nothing said so)
+    expectOut(`foreach (n; [5, 6])
+        {
+            auto s = polygon(n, d: 40.mm).extrude(20.mm);
+            auto r = s.shell(open: s.faces.filter(f => f.normal.z.abs < 0.5), thickness: 2.mm);
+            writeln(abs(r.volume / s.volume - 0.2) < 1e-6);
+        }`, "true\ntrue");
+}

@@ -4932,7 +4932,11 @@ hc_shape *hc_shell(const hc_shape *s, const int *faces, int nfaces, double thick
                 }
                 TopoDS_Shape cutter = inner;
                 const size_t k = open.size();
-                for (size_t mask = 1; planar && k <= 4 && mask < (size_t(1) << k); mask++) {
+                // (a cutter for every set of open faces: with more than six it would be hundreds, and with none
+                // the cavity stays closed)
+                if (k > 6)
+                    planar = false;
+                for (size_t mask = 1; planar && mask < (size_t(1) << k); mask++) {
                     gp_Vec shift(0, 0, 0);
                     for (size_t i = 0; i < k; i++)
                         if (mask & (size_t(1) << i))
