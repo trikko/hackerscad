@@ -77,7 +77,7 @@ private string modelXml(const Part[] parts, string assembly)
                 xmlEscape(p.tags.join("; ")));
         o ~= "   <mesh>\n    <vertices>\n";
         foreach (v; 0 .. p.mesh.vertexCount)
-            o.formattedWrite("     <vertex x=\"%.6g\" y=\"%.6g\" z=\"%.6g\"/>\n",
+            o.formattedWrite("     <vertex x=\"%.9g\" y=\"%.9g\" z=\"%.9g\"/>\n",   // the digits that tell any two floats apart
                 p.mesh.verts[v * 3], p.mesh.verts[v * 3 + 1], p.mesh.verts[v * 3 + 2]);
         o ~= "    </vertices>\n    <triangles>\n";
         foreach (t; 0 .. p.mesh.triangleCount)
@@ -141,7 +141,7 @@ private string xmlEscape(string s)
 
 unittest
 {
-    import std.algorithm : canFind;
+    import std.algorithm : canFind, findSplitAfter;
     import std.string : indexOf;
 
     Mesh m;
@@ -164,6 +164,20 @@ unittest
     assert(tagged.canFind(`<t:triangleset name="wall"`) && tagged.canFind(`<metadata name="hackerscad:tags">body</metadata>`));
     assert(model.canFind(`displaycolor="#FF8800"`));
     assert(tagged.indexOf("</metadatagroup>") < tagged.indexOf("<mesh>"), tagged);
+
+    // far from the origin, two vertices 0.001 mm apart stay two
+    Mesh far;
+    far.verts = [2234.567f, 0, 0, 2234.568f, 0, 0, 2234.567f, 1, 0];
+    far.tris = [0, 1, 2];
+    auto placed = new ZipArchive(to3mf([Part("far", far)]));
+    auto text = cast(string) placed.expand(placed.directory["3D/3dmodel.model"]);
+    import std.conv : to;
+    foreach (i; 0 .. 2)
+    {
+        auto x = text.findSplitAfter(`<vertex x="`)[1];
+        assert(x[0 .. x.indexOf('"')].to!float == far.verts[3 * i], text);
+        text = x;
+    }
 
     // one object of two pieces: the build holds the assembly only
     auto one = cast(string) new ZipArchive(to3mf([Part("a", m), Part("b", m)], "clip"))
