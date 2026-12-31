@@ -5661,6 +5661,57 @@ double hc_area(const hc_shape *s)
     });
 }
 
+// The box of a face that is a whole rectangle of its surface's parameters: the farthest of a grid of points each
+// way along X, Y and Z, then moved uphill from there. For a B-spline that closes on itself (a ball squashed, a
+// tube swept round), whose sides AddOptimal's search misses by 1%, and takes ten times as long.
+static void reach_of(const TopoDS_Face &face, Bnd_Box &into)
+{
+    double lo[2], hi[2];
+    BRepTools::UVBounds(face, lo[0], hi[0], lo[1], hi[1]);
+    const BRepAdaptor_Surface a(face, Standard_False);
+    // some points in each span: a span bends one way or two
+    const int nu = std::clamp(8 * a.NbUIntervals(GeomAbs_C2), 32, 256), nv = std::clamp(8 * a.NbVIntervals(GeomAbs_C2), 32, 256);
+    double best[6], at[6][2];
+    std::fill(best, best + 6, -std::numeric_limits<double>::infinity());
+    auto along = [](const gp_Pnt &p, int d) { return d < 3 ? p.Coord(d + 1) : -p.Coord(d - 2); };
+    for (int i = 0; i <= nu; i++)
+        for (int j = 0; j <= nv; j++) {
+            const double u = lo[0] + (hi[0] - lo[0]) * i / nu, v = lo[1] + (hi[1] - lo[1]) * j / nv;
+            const gp_Pnt p = a.Value(u, v);
+            for (int d = 0; d < 6; d++)
+                if (along(p, d) > best[d]) {
+                    best[d] = along(p, d);
+                    at[d][0] = u;
+                    at[d][1] = v;
+                }
+        }
+    for (int d = 0; d < 6; d++) {
+        double step[2] = {(hi[0] - lo[0]) / nu, (hi[1] - lo[1]) / nv};
+        for (int halvings = 0, moves = 0; halvings < 24 && moves < 400; moves++) {
+            bool higher = false;
+            for (int k = 0; k < 8 && !higher; k++) {
+                static const int way[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
+                double q[2];
+                for (int c = 0; c < 2; c++)
+                    q[c] = std::clamp(at[d][c] + way[k][c] * step[c], lo[c], hi[c]);
+                const double x = along(a.Value(q[0], q[1]), d);
+                if (x > best[d]) {
+                    best[d] = x;
+                    at[d][0] = q[0];
+                    at[d][1] = q[1];
+                    higher = true;
+                }
+            }
+            if (!higher) {
+                step[0] /= 2;
+                step[1] /= 2;
+                halvings++;
+            }
+        }
+        into.Add(a.Value(at[d][0], at[d][1]));
+    }
+}
+
 int hc_bbox(const hc_shape *s, double out[6])
 {
     Stage stage("bbox");
@@ -5681,7 +5732,15 @@ int hc_bbox(const hc_shape *s, double out[6])
         int faceCount = 0;
         for (TopExp_Explorer f(s->shape, TopAbs_FACE); f.More() && faceCount <= 500; f.Next())
             faceCount++;
-        auto sampled = [](const TopoDS_Face &face, Bnd_Box &into) {
+        // a face that closes on itself (a ball squashed, a B-spline then): its edges, a seam and two points, say
+        // nothing of how far its sides reach
+        auto closes = [](const TopoDS_Face &face) {
+            for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+                if (BRep_Tool::IsClosed(TopoDS::Edge(e.Current()), face) || BRep_Tool::Degenerated(TopoDS::Edge(e.Current())))
+                    return true;
+            return false;
+        };
+        auto sampled = [&closes](const TopoDS_Face &face, Bnd_Box &into) {
             // only where AddOptimal is slow: on a plane (a mesh's triangles) it is quicker than this
             const GeomAbs_SurfaceType st = BRepAdaptor_Surface(face, false).GetType();
             if (st != GeomAbs_BSplineSurface && st != GeomAbs_BezierSurface && st != GeomAbs_OffsetSurface
@@ -5698,7 +5757,7 @@ int hc_bbox(const hc_shape *s, double out[6])
                 for (int k = 0; k <= 16; k++)
                     edgesBox.Add(c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * k / 16));
             }
-            if (edgesBox.IsVoid() || edgesBox.SquareExtent() > 100)
+            if (edgesBox.IsVoid() || edgesBox.SquareExtent() > 100 || closes(face))
                 return false;
             into.Add(edgesBox);
             // inside: the middle of its parameters, and halfway from there to its corners, where on it; a
@@ -5784,6 +5843,10 @@ int hc_bbox(const hc_shape *s, double out[6])
                     const bool alongU = std::abs(p1.Y() - p0.Y()) < tol && std::abs(p2.Y() - p0.Y()) < tol;
                     const bool alongV = std::abs(p1.X() - p0.X()) < tol && std::abs(p2.X() - p0.X()) < tol;
                     trimmed = !alongU && !alongV;
+                }
+                if (!trimmed && closes(face)) {
+                    reach_of(face, into);
+                    return;
                 }
             }
             if (type == GeomAbs_Torus || trimmed) {

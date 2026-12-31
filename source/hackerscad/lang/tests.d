@@ -7391,3 +7391,12 @@ unittest
         assert(step.count(format("PRODUCT('%s'", name)) == 1, name);
     assert(step.count("PRODUCT(") == 5);
 }
+
+unittest
+{
+    // a squashed ball reaches as far as it does, alone and among hundreds
+    expectOut(`auto e = sphere(3.mm).scale(z: 0.5);
+        auto many = e.move(y: -50.mm) + rect(60, 60).tiles(kind: "square", size: 5.mm, gap: 1.mm).extrude(1);
+        writeln(abs(e.bbox.min.x.to!double + 3) < 0.005, " ", many.pieces.length > 100, " ",
+            abs(many.bbox.min.y.to!double + 53) < 0.005);`, "true true true", "import std.math;");
+}
