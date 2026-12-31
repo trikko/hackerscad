@@ -2941,6 +2941,9 @@ final class Interp
             if (i < args.positional.length)
             {
                 v = args.positional[i];
+                if (f.name in args.named)
+                    throw new HcadError(Code.unknownArg, format("field '%s' given both by position and by name", f.name),
+                        args.namedSpans[f.name]);
             }
             else if (auto nv = f.name in args.named)
                 v = *nv;

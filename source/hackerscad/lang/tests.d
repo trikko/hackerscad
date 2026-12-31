@@ -7467,3 +7467,10 @@ unittest
     assert(r.log.length == 1 && r.log[0].text == "127 mm 5 mm S(d: 127 mm, e: 2 mm)",
         r.log.map!(l => l.text).join);
 }
+
+unittest
+{
+    // a field given twice was taken from its place, the named one dropped without a word
+    auto e = errorIn("auto p = P(1, a: 5);", "struct P { Length a = 1.mm; Length b = 2.mm; }");
+    assert(e.code == Code.unknownArg && e.message.canFind("'a' given both"), e.message);
+}
