@@ -4206,9 +4206,9 @@ private bool builtinMemberAll(Interp it, Value obj, string name, Span span, out 
         if (name == "length") { result = Value.integer(obj.s.length); return true; }
         return false;
     case Kind.aa:
-        if (name == "length") { result = Value.integer(obj.aa.vals.length); return true; }
-        if (name == "keys") { result = Value.of(obj.aa.keys.values); return true; }
-        if (name == "values") { result = Value.of(obj.aa.vals.values); return true; }
+        if (name == "length") { result = Value.integer(obj.aa.length); return true; }
+        if (name == "keys") { result = Value.of(obj.aa.keys.dup); return true; }
+        if (name == "values") { result = Value.of(obj.aa.vals.dup); return true; }
         return false;
     case Kind.vec:
         {

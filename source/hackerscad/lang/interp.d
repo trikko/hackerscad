@@ -1582,9 +1582,10 @@ final class Interp
         }
         if (agg.kind == Kind.aa)
         {
-            foreach (k, v; agg.aa.vals)
+            foreach (k; 0 .. agg.aa.length)
             {
-                auto fl = iteration(agg.aa.keys[k], v);
+                immutable i = f.reverse ? agg.aa.length - 1 - k : k;
+                auto fl = iteration(agg.aa.keys[i], agg.aa.vals[i]);
                 if (fl == Flow.break_) break;
                 if (fl == Flow.return_) return fl;
             }
@@ -1592,9 +1593,20 @@ final class Interp
         }
         if (agg.kind == Kind.str)
         {
+            Flow letter(size_t i, dchar c) => iteration(Value.integer(i), Value.of(c.to!string));
+            if (f.reverse)
+            {
+                foreach_reverse (i, dchar c; agg.s)
+                {
+                    auto fl = letter(i, c);
+                    if (fl == Flow.break_) break;
+                    if (fl == Flow.return_) return fl;
+                }
+                return Flow.normal;
+            }
             foreach (i, dchar c; agg.s)
             {
-                auto fl = iteration(Value.integer(i), Value.of(c.to!string));
+                auto fl = letter(i, c);
                 if (fl == Flow.break_) break;
                 if (fl == Flow.return_) return fl;
             }
@@ -1737,8 +1749,7 @@ final class Interp
             {
                 auto kv = eval(k, env);
                 auto key = aaKey(kv, k.span);
-                aa.keys[key] = kv;
-                aa.vals[key] = eval(a.values[i], env);
+                aa.set(key, kv, eval(a.values[i], env));
             }
             return Value.make(Kind.aa, aa);
         }
@@ -1894,14 +1905,23 @@ final class Interp
             }
         case Kind.aa:
             {
-                auto k = aaKey(idx, span);
-                if (auto p = k in obj.aa.vals)
+                if (auto p = obj.aa.find(aaKey(tableKey(obj.aa, idx), span)))
                     return *p;
                 throw new HcadError(Code.index, format("key %s not found", idx), span);
             }
         default:
             throw new HcadError(Code.type, "cannot index " ~ obj.typeName, span);
         }
+    }
+
+    /// A key looked for or written in `table`: a bare number in one whose declared keys are lengths or angles is
+    /// one in the file's unit (or degrees), as the keys it was made with.
+    private Value tableKey(const AAVal table, Value key)
+    {
+        if (table.keyDim == Dim.none || !key.isNum || key.n.dim != Dim.none)
+            return key;
+        return Value.number(key.n.value * (table.keyDim == Dim.angle ? PI / 180
+            : currentModule ? currentModule.unitFactor : 1), table.keyDim);
     }
 
     /// Assignment with value semantics: `a.b[2] = x` rebuilds a.b and a.
@@ -1973,12 +1993,9 @@ final class Interp
         }
         if (obj.kind == Kind.aa)
         {
-            auto aa = new AAVal;
-            aa.vals = obj.aa.vals.dup;
-            aa.keys = obj.aa.keys.dup;
-            auto key = aaKey(i, ix.span);
-            aa.vals[key] = v;
-            aa.keys[key] = i;
+            auto aa = obj.aa.dup;
+            i = tableKey(aa, i);
+            aa.set(aaKey(i, ix.span), i, v);
             assignTo(ix.object, Value.make(Kind.aa, aa), env, true);
             return;
         }
@@ -2033,9 +2050,7 @@ final class Interp
                         // a table's declared type checks only that it is a table (coerce), as a copy would
                         if (cur.kind == Kind.aa)
                         {
-                            auto key = aaKey(i, ix.span);
-                            cur.aa.vals[key] = v;
-                            cur.aa.keys[key] = i;
+                            cur.aa.set(aaKey(i, ix.span), i, v);
                             return;
                         }
                     }
@@ -2133,7 +2148,7 @@ final class Interp
         if (op == Tok.kwIn)
         {
             if (r.kind == Kind.aa)
-                return Value.of((aaKey(l, span) in r.aa.vals) !is null);
+                return Value.of(r.aa.find(aaKey(tableKey(r.aa, l), span)) !is null);
             throw new HcadError(Code.type, "'in' needs an associative array on the right", span);
         }
 

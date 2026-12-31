@@ -350,11 +350,11 @@ struct Value
             return true;
         case Kind.aa:
             if (aa is o.aa) return true;
-            if (aa.vals.length != o.aa.vals.length) return false;
-            foreach (key, val; aa.vals)
+            if (aa.length != o.aa.length) return false;
+            foreach (key, i; aa.places)
             {
-                auto other = key in o.aa.vals;
-                if (other is null || *other != val) return false;
+                auto other = o.aa.find(key);
+                if (other is null || *other != aa.vals[i]) return false;
             }
             return true;
         case Kind.type: return type.name == o.type.name;
@@ -459,13 +459,9 @@ struct ValueText
             break;
         case Kind.aa:
             add("[");
-            bool more;
-            foreach (k, ref x; v.aa.vals)
+            foreach (i, ref x; v.aa.vals)
             {
-                if (more)
-                    add(", ");
-                more = true;
-                add(v.aa.keys[k].plainText ~ ": ");
+                add((i ? ", " : "") ~ v.aa.keys[i].plainText ~ ": ");
                 nested(x);
             }
             add("]");
@@ -519,10 +515,44 @@ struct VecVal
     Dim dim;
 }
 
+/// An associative array: its keys and values in the order they were first put in, so that going through it, its
+/// text and its .keys are the same on every machine (a hash table's order is an accident).
 final class AAVal
 {
-    Value[string] vals;
-    Value[string] keys;   /// original key values, by canonical key
+    Value[] keys, vals;
+    Dim keyDim;   /// what a declared type says the keys are: a bare number then takes the unit, as elsewhere
+    private size_t[string] places;   /// where each key is in the lists, by its canonical text (aaKey)
+
+    size_t length() const => keys.length;
+
+    /// The value of a key (its canonical text), null when it is not there.
+    inout(Value)* find(string canonical) inout
+    {
+        auto i = canonical in places;
+        return i is null ? null : &vals[*i];
+    }
+
+    void set(string canonical, Value key, Value val)
+    {
+        if (auto i = canonical in places)
+        {
+            vals[*i] = val;
+            return;
+        }
+        places[canonical] = keys.length;
+        keys ~= key;
+        vals ~= val;
+    }
+
+    AAVal dup()
+    {
+        auto r = new AAVal;
+        r.keys = keys.dup;
+        r.vals = vals.dup;
+        r.keyDim = keyDim;
+        r.places = places.dup;
+        return r;
+    }
 }
 
 string aaKey(const Value k, Span span)

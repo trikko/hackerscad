@@ -7572,3 +7572,22 @@ unittest
         assert(e.message.canFind(most), code ~ ": " ~ e.message);
     }
 }
+
+unittest
+{
+    // an associative array keeps the order its keys were put in, everywhere (it was the hash's); foreach_reverse
+    // goes through it, and through a text, from the end (it went forwards)
+    expectOut(q{
+        auto m = ["one": 1, "two": 2, "three": 3, "four": 4];
+        m["five"] = 5;
+        m["two"] = 22;
+        foreach (k, v; m) write(k, v, " ");
+        writeln(m.keys, m.values, m);
+        foreach_reverse (k, v; m) write(v, " ");
+        foreach_reverse (i, c; "aèb") write(i, c);
+        auto ks = m.keys, vs = m.values;
+        vs[0] = 9;
+        writeln(m["one"], " ", m == ["five": 5, "four": 4, "three": 3, "two": 22, "one": 1]);
+    }, `one1 two22 three3 four4 five5 ["one", "two", "three", "four", "five"][1, 22, 3, 4, 5]`
+        ~ "[one: 1, two: 22, three: 3, four: 4, five: 5]\n5 4 3 22 1 3b1è0a1 true");
+}
