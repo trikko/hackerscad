@@ -70,6 +70,9 @@
 #include <Interface_Static.hxx>
 #include <StepData_StepModel.hxx>
 #include <StepBasic_Product.hxx>
+#include <StepBasic_ProductDefinition.hxx>
+#include <StepBasic_ProductDefinitionFormation.hxx>
+#include <StepRepr_NextAssemblyUsageOccurrence.hxx>
 #include <StepRepr_RepresentationItem.hxx>
 #include <StepShape_Face.hxx>
 #include <APIHeaderSection_MakeHeader.hxx>
@@ -6998,15 +7001,43 @@ int hc_write_step(const hc_shape *const *shapes, const char *const *names, int n
                 set_error("STEP transfer failed");
                 return -1;
             }
-        int k = 0;
+        // a part of several bodies is an assembly, with a product for each of them: those are named after it, the
+        // others one a part, in order
         Handle(StepData_StepModel) model = w.Model();
-        for (int e = 1; e <= model->NbEntities() && k < n; e++) {
-            Handle(StepBasic_Product) product = Handle(StepBasic_Product)::DownCast(model->Value(e));
-            if (product.IsNull())
+        auto productOf = [](const Handle(StepBasic_ProductDefinition) &d) {
+            return d.IsNull() || d->Formation().IsNull() ? Handle(StepBasic_Product)() : d->Formation()->OfProduct();
+        };
+        std::map<const StepBasic_Product *, const StepBasic_Product *> within;
+        for (int e = 1; e <= model->NbEntities(); e++) {
+            const Handle(StepRepr_NextAssemblyUsageOccurrence) use =
+                Handle(StepRepr_NextAssemblyUsageOccurrence)::DownCast(model->Value(e));
+            if (use.IsNull())
                 continue;
-            Handle(TCollection_HAsciiString) name = new TCollection_HAsciiString(names[k++]);
-            product->SetId(name);
-            product->SetName(name);
+            const Handle(StepBasic_Product) whole = productOf(use->RelatingProductDefinition());
+            const Handle(StepBasic_Product) piece = productOf(use->RelatedProductDefinition());
+            if (!whole.IsNull() && !piece.IsNull())
+                within[piece.get()] = whole.get();
+        }
+        std::map<const StepBasic_Product *, std::string> named;
+        std::map<const StepBasic_Product *, int> pieces;
+        for (int pass = 0; pass < 2; pass++) {
+            int k = 0;
+            for (int e = 1; e <= model->NbEntities(); e++) {
+                Handle(StepBasic_Product) product = Handle(StepBasic_Product)::DownCast(model->Value(e));
+                if (product.IsNull())
+                    continue;
+                const auto in = within.find(product.get());
+                if ((in == within.end()) != (pass == 0) || (pass == 0 && k >= n))
+                    continue;
+                std::string text;
+                if (pass == 0)
+                    text = named[product.get()] = names[k++];
+                else
+                    text = named[in->second] + "-" + std::to_string(++pieces[in->second]);
+                Handle(TCollection_HAsciiString) name = new TCollection_HAsciiString(text.c_str());
+                product->SetId(name);
+                product->SetName(name);
+            }
         }
         // the faces' names (their tags), on the faces' own entities: face_names holds, part after
         // part, one name per face of it (empty for none)

@@ -7371,3 +7371,23 @@ unittest
         auto want = rect(40.mm, 40.mm, corner: 12.mm) - hole;
         writeln(abs(((rect(40, 40) - hole).round(12.mm).area - want.area).to!double) < 1e-3);`, "true", "import std.math;");
 }
+
+unittest
+{
+    // a part of several bodies takes no other part's name
+    import std.file : readText;
+    if (kernel is null)
+        kernel = new OcctKernel;
+    auto cube = kernel.box(10, 10, 10);
+    auto dir = buildPath(tempDir, "hcad-step-names");
+    mkdirRecurse(dir);
+    scope (exit)
+        rmdirRecurse(dir);
+    auto pair = kernel.boolean(cube, kernel.translate(cube, Vec3(30, 0, 0)), BoolOp.fuse);
+    auto file = buildPath(dir, "names.step");
+    kernel.writeStep([pair, kernel.cylinder(2, 5), kernel.sphere(3)], ["alpha", "beta", "gamma"], file);
+    auto step = readText(file);
+    foreach (name; ["alpha", "alpha-1", "alpha-2", "beta", "gamma"])
+        assert(step.count(format("PRODUCT('%s'", name)) == 1, name);
+    assert(step.count("PRODUCT(") == 5);
+}
