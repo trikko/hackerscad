@@ -2834,20 +2834,40 @@ static std::vector<TopoDS_Shape> profile_parts(const hc_shape *s, int which)
     return r;
 }
 
+// The parts counted last, kept until the last of them is taken: made again for each, they took 13 s for the
+// holes of a plate with 529.
+static thread_local struct {
+    TopoDS_Shape of;
+    int which = -1;
+    std::vector<TopoDS_Shape> parts;
+} g_parts;
+
 int hc_profile_part_count(const hc_shape *s, int which)
 {
-    return guarded<>(-1, [&] { return (int)profile_parts(s, which).size(); });
+    return guarded<>(-1, [&] {
+        g_parts.parts = profile_parts(s, which);
+        g_parts.of = s->shape;
+        g_parts.which = which;
+        return (int)g_parts.parts.size();
+    });
 }
 
 hc_shape *hc_profile_part(const hc_shape *s, int which, int index)
 {
     return guarded<>((hc_shape *)nullptr, [&]() -> hc_shape * {
-        auto parts = profile_parts(s, which);
-        if (index < 0 || index >= (int)parts.size()) {
+        if (g_parts.which != which || !g_parts.of.IsEqual(s->shape)) {
+            g_parts.parts = profile_parts(s, which);
+            g_parts.of = s->shape;
+            g_parts.which = which;
+        }
+        if (index < 0 || index >= (int)g_parts.parts.size()) {
             set_error("profile part out of range");
             return nullptr;
         }
-        return primitive(parts[index]);
+        const TopoDS_Shape part = g_parts.parts[index];
+        if (index + 1 == (int)g_parts.parts.size())
+            g_parts = {};
+        return primitive(part);
     });
 }
 

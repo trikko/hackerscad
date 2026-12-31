@@ -7400,3 +7400,14 @@ unittest
         writeln(abs(e.bbox.min.x.to!double + 3) < 0.005, " ", many.pieces.length > 100, " ",
             abs(many.bbox.min.y.to!double + 53) < 0.005);`, "true true true", "import std.math;");
 }
+
+unittest
+{
+    // the holes of a plate taken in one go: 529 took 13 s, each made with all of them again
+    import core.time : MonoTime, seconds;
+    immutable start = MonoTime.currTime;
+    expectOut(`auto p = rect(130.mm, 130.mm) - rect(120.mm, 120.mm).tiles(kind: "square", size: 5.mm, gap: 2.mm, whole: true);
+        auto h = p.holes;
+        writeln(h.length > 250, " ", h.length < 1000);`, "true true");
+    assert(MonoTime.currTime - start < 10.seconds);
+}
