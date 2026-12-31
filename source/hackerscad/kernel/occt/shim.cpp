@@ -223,6 +223,9 @@ struct hc_shape {
     // the same to a relative 1e-3 (quick_volume), once a boolean's check worked it out: a solid goes from one
     // boolean to the next, and each worked it out again for the solids it is given
     mutable std::atomic<double> quick{std::numeric_limits<double>::quiet_NaN()};
+    // known to be made of solids of one shell each whose faces look outwards (their volumes, signed, are
+    // positive): OpenCascade need not look for the point at infinity in them before a boolean
+    mutable std::atomic<bool> outward{false};
 };
 
 static thread_local std::string g_error;
@@ -2080,15 +2083,6 @@ static double quick_volume(const TopoDS_Shape &s)
     return std::abs(g.Mass());
 }
 
-// The same, kept with the shape.
-static double kept_volume(const hc_shape *s)
-{
-    double v = s->quick;
-    if (std::isnan(v))
-        s->quick = v = quick_volume(s->shape);
-    return v;
-}
-
 // One face's part of a solid's volume: the volume of the cone from `apex` to the face, signed by the face's
 // orientation, to a relative 1e-3; over every face of a solid, with the same apex, they add up to its
 // volume (VolumeProperties takes an apex of its own for each shape it is given, so its volumes of single
@@ -2103,6 +2097,127 @@ static double face_volume_term(const TopoDS_Face &f, const gp_Pnt &apex)
     BRepGProp_Domain bd(f);
     BRepGProp_Vinert v(bf, bd, apex, 1e-3);
     return v.Mass();
+}
+
+// The mean of the shape's vertices (each as many times as the edges that end there), the apex that
+// BRepGProp::VolumeProperties takes its cones from; false when it has none
+static bool vertices_centre(const TopoDS_Shape &s, gp_Pnt &centre)
+{
+    gp_XYZ sum(0, 0, 0);
+    int n = 0;
+    for (TopExp_Explorer v(s, TopAbs_VERTEX); v.More(); v.Next(), n++)
+        sum += BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).XYZ();
+    if (n == 0)
+        return false;
+    sum.Divide(n);
+    centre = gp_Pnt(sum);
+    return true;
+}
+
+// Twice the area of a flat face bounded by lines and arcs, as a vector along its outward normal, and a point
+// of it, exactly, from the ends of its edges (the area under each, whichever order they come in); false when
+// it is anything else
+static bool flat_face_area(const TopoDS_Face &f, gp_XYZ &twice, gp_XYZ &on)
+{
+    if (BRepAdaptor_Surface(f, Standard_False).GetType() != GeomAbs_Plane)
+        return false;
+    twice = gp_XYZ(0, 0, 0);
+    bool any = false;
+    for (TopExp_Explorer x(f, TopAbs_EDGE); x.More(); x.Next()) {
+        const TopoDS_Edge &e = TopoDS::Edge(x.Current());
+        const TopAbs_Orientation way = e.Orientation();
+        if (way != TopAbs_FORWARD && way != TopAbs_REVERSED)
+            continue;
+        double first, last;
+        if (BRep_Tool::Degenerated(e) || BRep_Tool::Curve(e, first, last).IsNull())
+            return false;
+        const BRepAdaptor_Curve c(e);
+        const GeomAbs_CurveType type = c.GetType();
+        if (type != GeomAbs_Line && type != GeomAbs_Circle)
+            return false;
+        const gp_XYZ p = c.Value(c.FirstParameter()).XYZ(), q = c.Value(c.LastParameter()).XYZ();
+        if (!any)
+            on = p;
+        any = true;
+        // from a point of the face: the numbers stay small far from the origin too
+        gp_XYZ under = (p - on).Crossed(q - on);
+        if (type == GeomAbs_Circle) {
+            const gp_Circ k = c.Circle();
+            const double turn = c.LastParameter() - c.FirstParameter();
+            gp_XYZ axis = gp_Vec(k.XAxis().Direction()).Crossed(gp_Vec(k.YAxis().Direction())).XYZ();
+            under += axis * (k.Radius() * k.Radius() * (turn - std::sin(turn)));
+        }
+        twice += way == TopAbs_FORWARD ? under : under.Multiplied(-1.0);
+    }
+    return any;
+}
+
+// The volume of a boolean's operand or result, for the check of what it gave: as quick_volume, the flat faces
+// exactly from their edges, which takes no time (integrating them took a third of a boolean of flat solids).
+// `outward`: it is made of solids of one shell each, their faces looking outwards.
+static double check_volume(const TopoDS_Shape &s, bool &outward)
+{
+    outward = false;
+    // the cones from a point amid it to each face
+    gp_Pnt amid;
+    if (!vertices_centre(s, amid))
+        return quick_volume(s);
+    const gp_XYZ apex = amid.XYZ();
+    std::vector<TopoDS_Face> faces;
+    std::vector<int> solidOf;   // which solid each face is of
+    int solids = 0;
+    bool simple = true;
+    for (TopExp_Explorer x(s, TopAbs_SOLID); x.More(); x.Next(), solids++) {
+        int shells = 0;
+        for (TopExp_Explorer h(x.Current(), TopAbs_SHELL); h.More(); h.Next())
+            shells++;
+        simple = simple && shells == 1;
+        for (TopExp_Explorer f(x.Current(), TopAbs_FACE); f.More(); f.Next()) {
+            faces.push_back(TopoDS::Face(f.Current()));
+            solidOf.push_back(solids);
+        }
+    }
+    for (TopExp_Explorer f(s, TopAbs_FACE, TopAbs_SOLID); f.More(); f.Next()) {
+        faces.push_back(TopoDS::Face(f.Current()));
+        solidOf.push_back(-1);
+        simple = false;
+    }
+    std::vector<double> terms(faces.size());
+    std::vector<int> curved;
+    for (int i = 0; i < (int)faces.size(); i++) {
+        gp_XYZ twice, on;
+        if (flat_face_area(faces[i], twice, on))
+            terms[i] = (on - apex).Dot(twice) / 6;
+        else
+            curved.push_back(i);
+    }
+    OSD_Parallel::For(0, (int)curved.size(), [&](int k) {
+        terms[curved[k]] = face_volume_term(faces[curved[k]], amid);
+    }, curved.size() < 4);
+    double volume = 0;
+    std::vector<double> each(solids, 0.0);
+    for (size_t i = 0; i < terms.size(); i++) {
+        volume += terms[i];
+        if (solidOf[i] >= 0)
+            each[solidOf[i]] += terms[i];
+    }
+    outward = simple && solids > 0;
+    for (double v : each)
+        outward = outward && v > 0;
+    return std::abs(volume);
+}
+
+// The same, kept with the shape.
+static double kept_volume(const hc_shape *s)
+{
+    double v = s->quick;
+    if (std::isnan(v)) {
+        bool outward;
+        v = check_volume(s->shape, outward);
+        s->outward = outward;
+        s->quick = v;
+    }
+    return v;
 }
 
 // The volume by Gauss points fixed per face, with no refinement at all: quicker still, and off by up to a
@@ -2123,7 +2238,7 @@ static double rough_volume(const TopoDS_Shape &s)
 // `sa` and `sb`, when given: what a and b are the shapes of, whose volumes are kept. Gives the result's volume
 // (NaN when it was not needed).
 static double check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape &a, const TopoDS_Shape &b, int op,
-                            const hc_shape *sa = nullptr, const hc_shape *sb = nullptr)
+                            const hc_shape *sa = nullptr, const hc_shape *sb = nullptr, bool *outward = nullptr)
 {
     double result = std::numeric_limits<double>::quiet_NaN();
     auto list = [](const std::vector<std::string> &names) {
@@ -2161,7 +2276,11 @@ static double check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape
     // again to 1e-6 (the quick ones were 3e-4 off on Windows' OpenCascade) before the result is refused
     auto outOfBounds = [&](bool quick, std::string &why) {
         auto volume = [&](const TopoDS_Shape &s, const hc_shape *known) {
-            return !quick ? solid_volume(s) : known ? kept_volume(known) : quick_volume(s);
+            bool out = false;
+            const double v = !quick ? solid_volume(s) : known ? kept_volume(known) : check_volume(s, out);
+            if (quick && !known && outward)
+                *outward = out;
+            return v;
         };
         const double va = volume(a, sa), vb = volume(b, sb), vr = volume(mk.Shape(), nullptr);
         if (quick)
@@ -2264,11 +2383,22 @@ hc_shape *hc_boolean(const hc_shape *a, const hc_shape *b, int op)
             mk.SetRunParallel(Standard_True);
             if (fuzzy > 0)
                 mk.SetFuzzyValue(fuzzy);
+            // both known to face outwards (their volumes, which the check needs anyway, tell): OpenCascade
+            // need not find it out
+            if (!flat) {
+                kept_volume(a);
+                kept_volume(b);
+                if (a->outward && b->outward)
+                    mk.SetCheckInverted(Standard_False);
+            }
             mk.Build();
-            const double volume = check_boolean(mk, a->shape, tool, op, flat ? nullptr : a, flat ? nullptr : b);
+            bool outward = false;
+            const double volume = check_boolean(mk, a->shape, tool, op, flat ? nullptr : a, flat ? nullptr : b, &outward);
             hc_shape *r = run(std::move(mk));
-            if (r)
+            if (r) {
                 r->quick = volume;
+                r->outward = outward && !std::isnan(volume);
+            }
             return r;
         };
         auto make = [&](double fuzzy, bool swap = false) -> hc_shape * {

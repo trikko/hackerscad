@@ -7692,3 +7692,38 @@ unittest
     assert(errorIn(s ~ "s.circularPattern(p, 4, [0, 0], angle: 0.deg);").message.canFind("in the same place"));
     expectOut(s ~ "writeln(s.circularPattern(p, 4, [0, 0]).length, s.pattern(p, 3, step: [1, 0]).length);", "32");
 }
+
+unittest
+{
+    // the volumes a boolean is checked by, summed from the flat faces' edges and the curved faces: solids of
+    // several bodies, hollow ones, mirrored ones, faces bounded by arcs, far from the origin, each as an
+    // operand and as a result (a wrong one refuses a right boolean; one taken for facing outwards when it
+    // does not gives another solid)
+    auto k = new OcctKernel;
+    void near(Brep b, double volume)
+    {
+        assert(b !is null && k.isValid(b) && abs(k.volume(b) - volume) < 1e-4 * volume, format("%s mm³ for %s",
+            k.volume(b), volume));
+    }
+    foreach (at; [Vec3(0, 0, 0), Vec3(3000, -2000, 1000)])
+        foreach (mirrored; [false, true])
+        {
+            Brep place(Brep b) => k.translate(mirrored ? k.mirror(b, Vec3(1, 0, 0)) : b, at);
+            auto box = place(k.box(20, 20, 20));
+            // hollow, closed: two shells
+            auto hollow = k.boolean(box, place(k.translate(k.box(10, 10, 10), Vec3(5, 5, 5))), BoolOp.cut);
+            near(hollow, 7000);
+            near(k.boolean(hollow, place(k.box(20, 20, 10)), BoolOp.common), 3500);
+            // two bodies
+            auto two = k.boolean(box, place(k.translate(k.box(4, 20, 20), Vec3(8, 0, 0))), BoolOp.cut);
+            near(two, 6400);
+            near(k.boolean(two, place(k.box(20, 20, 5)), BoolOp.cut), 4800);
+            // faces with arcs and round holes
+            auto rod = place(k.translate(k.cylinder(6, 20), Vec3(10, 10, 0)));
+            auto bored = k.boolean(box, rod, BoolOp.cut);
+            near(bored, 8000 - PI * 36 * 20);
+            auto half = k.boolean(rod, place(k.box(10, 20, 20)), BoolOp.common);
+            near(half, PI * 18 * 20);
+            near(k.boolean(bored, half, BoolOp.fuse), 8000 - PI * 18 * 20);
+        }
+}
