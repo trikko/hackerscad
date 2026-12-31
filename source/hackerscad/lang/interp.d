@@ -313,24 +313,39 @@ final class Interp
         if (!onEvalThread)
         {
             EvalResult r;
-            Throwable failed;
+            Exception failed;
+            // an Error of the runtime (out of memory, an index out of range) lies in memory of its thread, gone
+            // with it: read after join(), it crashed. What it says is copied before, with nothing allocated
+            char[512] why;
+            size_t whyLength;
+            string whyFile;
+            size_t whyLine;
+            bool bug;
             auto t = new Thread({
                 onEvalThread = true;
                 try
                     r = runSource(source, path);
-                catch (Throwable x)
+                catch (Exception x)
                     failed = x;
+                catch (Throwable x)
+                {
+                    bug = true;
+                    whyLength = x.msg.length < why.length ? x.msg.length : why.length;
+                    why[0 .. whyLength] = x.msg[0 .. whyLength];
+                    whyFile = x.file;
+                    whyLine = x.line;
+                }
             }, evalStackSize);
             t.start();
             t.join();
             // a model's error as it is; a bug of ours (an Error: a range, an assert) reported as one, not a crash
             if (failed !is null)
+                throw failed;
+            if (bug)
             {
-                if (cast(Exception) failed)
-                    throw failed;
                 import std.path : baseName;
                 throw new HcadError(Code.type, format("internal error (a bug in hackerscad, please report it): %s at %s:%d",
-                    failed.msg, baseName(failed.file), failed.line), Span(path, 1, 1));
+                    why[0 .. whyLength], baseName(whyFile), whyLine), Span(path, 1, 1));
             }
             return r;
         }

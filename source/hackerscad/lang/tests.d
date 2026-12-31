@@ -8,6 +8,7 @@ import std.algorithm : map, canFind, count;
 import std.array : array, join;
 import std.format : format;
 import std.conv : to;
+import std.exception : collectException;
 import std.math : isClose, PI, sqrt, abs, tan;
 import std.file : tempDir, mkdirRecurse, write, rmdirRecurse;
 import std.path : buildPath;
@@ -7283,4 +7284,24 @@ unittest
     auto v = (cast(SketchVal) it.sketches[0]).view();
     foreach (e; v.entities[3 .. $])
         assert(e.span.line == 7, format("%s at line %d", e.kind, e.span.line));
+}
+
+unittest
+{
+    // an Error of the runtime in an evaluation is reported as a bug: it lies in its thread's memory, and read
+    // once the thread was over it crashed
+    import core.exception : onOutOfMemoryError;
+    auto it = make();
+    it.onStage = (string s) {
+        int[] none;
+        size_t i = s.length;
+        none[i] = 1;
+    };
+    auto e = collectException!HcadError(runModel("@part Solid p() => box(1, 1, 1);", it));
+    assert(e !is null && e.msg.canFind("internal error") && e.msg.canFind("out of bounds")
+        && e.msg.canFind("tests.d"), e is null ? "no error" : e.msg);
+    it = make();
+    it.onStage = (string s) { onOutOfMemoryError(); };
+    e = collectException!HcadError(runModel("@part Solid p() => box(1, 1, 1);", it));
+    assert(e !is null && e.msg.canFind("Memory allocation failed"), e is null ? "no error" : e.msg);
 }

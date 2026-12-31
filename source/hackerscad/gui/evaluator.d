@@ -320,7 +320,7 @@ final class Evaluator
                     deliver = job(e);
                 catch (Throwable t)
                 {
-                    immutable why = t.msg;
+                    immutable why = t.msg.idup;   // an Error's lies in memory of this thread, gone with it
                     deliver = () {
                         if (onFailure !is null)
                             onFailure("hackerscad failed at a task on the model (a bug: please report it): " ~ why);
