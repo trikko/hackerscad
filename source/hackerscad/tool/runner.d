@@ -176,6 +176,15 @@ final class Run
     /// `oneObject`: a 3MF holds the parts as the pieces of one object.
     void exportTo(string file, string[] only = null, bool oneObject = false)
     {
+        import std.file : FileException;
+        try
+            exportFile(file, only, oneObject);
+        catch (FileException e)   // a folder that is not there, no permission, a full disk
+            throw new HcadError(Code.import_, "cannot write " ~ e.msg, Span(path));
+    }
+
+    private void exportFile(string file, string[] only, bool oneObject)
+    {
         switch (extension(file).toLower)
         {
         case ".svg":
@@ -1290,4 +1299,20 @@ unittest
     immutable t = Run.compareText(j, "copy", "original");
     assert(t.canFind("1. 4 mm²") && t.canFind("alike: 2 at (5, 0.5, 0.5)") && t.canFind("3. 1 mm²"), t);
     assert(!t.canFind("\n    2. "), t);
+}
+
+unittest
+{
+    // a file that cannot be written: an error like the others, not an exception of the file system
+    import std.algorithm : canFind;
+    import std.exception : collectException;
+    import std.file : tempDir;
+    RunOptions o;
+    o.source = "import std.shapes;\n@part Solid s() => box(1, 1, 1);\n";
+    auto run = evaluateModel(o);
+    foreach (name; ["x.stl", "x.3mf", "x.png"])
+    {
+        auto e = collectException!HcadError(run.exportTo(buildPath(tempDir, "hcad-no-such-folder", name)));
+        assert(e !is null && e.diag.message.canFind("cannot write"), name);
+    }
 }
