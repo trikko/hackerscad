@@ -340,13 +340,15 @@ void installPrelude(Interp it, Env env)
         if (step.n.value == 0)
             throw new HcadError(Code.type, "iota step cannot be zero", a.span);
         immutable isInt = lo.n.isInt && hi.n.isInt && step.n.isInt;
+        immutable from = lo.n.value, by = step.n.value;
+        if ((hi.n.value - from) / by > it.limits.arrayLength)
+            throw new HcadError(Code.limit, "array too large", a.span);
+        // each from the first, not from the one before: a thousand steps of 0.1 added up fall short of 100, and
+        // gave one more. The end is left out, as is what comes within a hair of it
+        immutable end = isInt ? hi.n.value : hi.n.value - 1e-9 * by;
         Value[] r;
-        for (double v = lo.n.value; step.n.value > 0 ? v < hi.n.value - 1e-12 : v > hi.n.value + 1e-12; v += step.n.value)
-        {
-            if (r.length >= it.limits.arrayLength)
-                throw new HcadError(Code.limit, "array too large", a.span);
-            r ~= Value.number(v, lo.n.dim, isInt);
-        }
+        for (size_t i = 0; by > 0 ? from + i * by < end : from + i * by > end; i++)
+            r ~= Value.number(from + i * by, lo.n.dim, isInt);
         return Value.of(r);
     });
     // functions are ordinary arguments: xs.map(x => x * 2), xs.filter(f)

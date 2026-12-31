@@ -7650,3 +7650,13 @@ unittest
     assert(error(`@param(min: "5") immutable z = 3.mm;`).message.canFind("min, max and step are numbers"));
     assert(error("@param(choices: [10, 20]) immutable w = 15.mm;").message.canFind("not one of [10 mm, 20 mm]"));
 }
+
+unittest
+{
+    // iota's steps do not add up their rounding: 0 to 100 by 0.1 is a thousand (it was 1001), the last one exact
+    expectOut("writeln(iota(0.0, 100.0, 0.1).length, \" \", iota(0.0, 100.0, 0.1)[999] == 99.9, \" \", "
+        ~ "iota(1.0, 0.0, -0.25), iota(5), iota(5, 0, -2), iota(3, 3), iota(0.mm, 1.mm, 0.3.mm), iota(0, 5, -1));",
+        "1000 true [1, 0.75, 0.5, 0.25][0, 1, 2, 3, 4][5, 3, 1][][0 mm, 0.3 mm, 0.6 mm, 0.9 mm][]");
+    expectErr("iota(0.0, 1.0, 1e-300);", Code.limit);
+    expectErr("iota(1.0 / 0);", Code.limit);
+}
