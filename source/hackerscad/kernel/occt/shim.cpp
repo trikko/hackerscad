@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include <Standard_Version.hxx>
 #include <Standard_Failure.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -239,6 +240,16 @@ static const bool g_silenced = [] {
 
 static void set_error(const char *msg) { g_error = msg ? msg : "unknown error"; }
 
+// The message of an OpenCascade failure: what() from 8.0 on.
+static const char *failure_text(const Standard_Failure &e)
+{
+#if OCC_VERSION_HEX >= 0x080000
+    return e.what();
+#else
+    return e.GetMessageString();
+#endif
+}
+
 // Runs f, converting OCCT and C++ exceptions into hc_last_error().
 template <typename F, typename R>
 static R guarded(R fail, F f)
@@ -247,9 +258,13 @@ static R guarded(R fail, F f)
         g_error.clear();
         return f();
     } catch (const Standard_Failure &e) {
+#if OCC_VERSION_HEX >= 0x080000
+        std::string msg = e.ExceptionType();
+#else
         std::string msg = e.DynamicType()->Name();
-        if (e.GetMessageString() && *e.GetMessageString())
-            msg += std::string(": ") + e.GetMessageString();
+#endif
+        if (failure_text(e) && *failure_text(e))
+            msg += std::string(": ") + failure_text(e);
         set_error(msg.c_str());
     } catch (const std::exception &e) {
         set_error(e.what());
@@ -722,7 +737,7 @@ hc_shape *hc_text(const char *utf8, double size, const char *font, int aspect, d
             // font's kerning) and the spacing; lines as the text builder lays them, the last on
             // the baseline
             std::vector<std::vector<Standard_Utf32Char>> lines(1);
-            for (NCollection_Utf8Iter it(utf8); *it != 0; ++it)
+            for (NCollection_UtfIterator<Standard_Utf8Char> it(utf8); *it != 0; ++it)
                 if (*it == '\n')
                     lines.emplace_back();
                 else
@@ -1021,7 +1036,7 @@ hc_shape *hc_profile_round(const hc_shape *s, double r)
                 try {
                     loops.push_back(rounded_loop(TopoDS::Wire(ex.Current()), r));
                 } catch (const Standard_Failure &e) {
-                    set_error(e.GetMessageString());   // which corner, without the exception's name
+                    set_error(failure_text(e));   // which corner, without the exception's name
                     return (hc_shape *)nullptr;
                 }
             }
@@ -1061,7 +1076,7 @@ hc_shape *hc_offset_solid(const hc_shape *s, double d, int sharp)
         // merged first: an edge between them confuses the offset
         ShapeUpgrade_UnifySameDomain unify(s->shape, Standard_True, Standard_True, Standard_False);
         unify.Build();
-        // WORKAROUND (OpenCascade 7.9.3, BRepOffsetAPI_MakeOffsetShape): on
+        // WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepOffsetAPI_MakeOffsetShape): on
         // solids whose faces meet tangentially (Carlo's outline of tangent
         // arcs) it can fail, throw or return a broken solid at a tolerance of
         // 1e-6 and succeed at 1e-5: tried in turn, the first valid result kept.
@@ -5143,7 +5158,7 @@ hc_shape *hc_shell(const hc_shape *s, const int *faces, int nfaces, double thick
             open += f.Mass();
         }
         const double most = 2 * (skin.Mass() - open) * thickness;
-        // WORKAROUND (OpenCascade 7.9.3, BRepOffsetAPI_MakeThickSolid): its
+        // WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepOffsetAPI_MakeThickSolid): its
         // strategies fail, or return a broken solid, on shapes others hollow
         // well (the espresso cup needs the second), and on some shapes all
         // fail: the first sound result is kept, and the fallback below takes
@@ -5811,7 +5826,7 @@ double hc_volume(const hc_shape *s)
                 return quick_volume(s->shape);
         }
         const double whole = volume_by_faces(s->shape, mass_accuracy);
-        // WORKAROUND (OCCT 7.9, BRepGProp): on freeform faces swept from a
+        // WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepGProp): on freeform faces swept from a
         // smooth outline the adaptive integration can be far off (a hook
         // made of a smooth polygon extruded: 18300 mm³ for 10500, a smooth C:
         // +6%); the volume of the mesh is then the truer one. lang/tests.d
@@ -5920,7 +5935,7 @@ int hc_bbox(const hc_shape *s, double out[6])
 {
     Stage stage("bbox");
     return guarded<>(-1, [&] {
-        // WORKAROUND (OpenCascade 7.9.3, BRepBndLib::AddOptimal): exact and
+        // WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepBndLib::AddOptimal): exact and
         // fast, but on tori (the fillets between planes) it takes ~10 ms per
         // face. Those get the box of a fine triangulation instead: its
         // vertices lie on the surface, so it is short by at most the
@@ -6210,7 +6225,7 @@ static double mesh_area(const TopoDS_Face &face)
     return a;
 }
 
-// WORKAROUND (OpenCascade 7.9.3, BRepMesh): on long freeform faces, such as
+// WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepMesh): on long freeform faces, such as
 // the flanks of a thread swept along a helix, the mesher can lose a face's
 // trimming loop and cover more than the face, with triangles folded over
 // each other, at some sizes only (an M8 × 25 thread, not × 22 or × 28),
@@ -6598,7 +6613,7 @@ static std::vector<int> many_holed(const hc_shape *s)
     return many;
 }
 
-// WORKAROUND (OpenCascade 7.9.3, BRepMesh): a face of many rounded holes takes far longer to mesh than
+// WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepMesh): a face of many rounded holes takes far longer to mesh than
 // its holes or points tell: a cylinder with a voronoi tiling of rounded cells laid on it, 139 holes
 // and 7446 points, took 20 s, a knurl's 1841 diamonds and 7664 points on a cylinder 2 s (the time
 // cannot be cut short inside a face). Such faces (many_holed) are meshed cut in slices of about 24
@@ -8101,7 +8116,7 @@ hc_shape *hc_helix_tapered(double r, double pitch, double height, int left, doub
         double turns = height / pitch;
         double len = turns * std::sqrt(4 * M_PI * M_PI + vPerTurn * vPerTurn);
         TopoDS_Edge e = BRepBuilderAPI_MakeEdge(line, surf, 0, len).Edge();
-        // WORKAROUND (OpenCascade 7.9.3, BRepLib::BuildCurves3d): with its
+        // WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepLib::BuildCurves3d): with its
         // default arguments, the curve in space it builds for a long helix
         // strays from it (0.003 mm after 40 turns of an M8 thread's root,
         // 9.6 mm after 80) while the edge keeps a tolerance of 1e-5 mm, as if
@@ -8523,7 +8538,7 @@ hc_shape *hc_fill(const hc_shape *path, const hc_shape *s, const int *idx, int n
 {
     return guarded<>((hc_shape *)nullptr, [&]() -> hc_shape * {
         BRepOffsetAPI_MakeFilling fill;
-        // WORKAROUND (OpenCascade 7.9.3, BRepOffsetAPI_MakeFilling): along curved edges the plate
+        // WORKAROUND (OpenCascade 7.9.3 and 8.0.2, BRepOffsetAPI_MakeFilling): along curved edges the plate
         // strays far from its boundary (a saddle rim 4 mm deep filled by a bowl 8 mm deep, whatever
         // its degree, points and iterations), and follows straight ones exactly: the edges that
         // need no tangency are added as chords, short enough to stay within 0.05 mm of the curve.
@@ -10274,7 +10289,7 @@ hc_shape *hc_sweep_ex(const hc_shape *profile, const hc_shape *path, int frenet,
                         return towards(r.from + (r.to - r.from) * f, q, d);
                     }, helical ? &axis : nullptr);
                 } catch (Standard_Failure &e) {
-                    const std::string where = e.GetMessageString();
+                    const std::string where = failure_text(e);
                     if (where.rfind("at ", 0) != 0)
                         throw;
                     throw Standard_Failure((upMode ? where + " the path runs along up: there the profile's +Y cannot "
@@ -10670,6 +10685,15 @@ int hc_normal_at(const hc_shape *s, const double p[3], double out[6])
     });
 }
 
+// The largest tolerance of a shape's edges.
+static double loosest_edge(const TopoDS_Shape &s)
+{
+    double most = 0;
+    for (TopExp_Explorer e(s, TopAbs_EDGE); e.More(); e.Next())
+        most = std::max(most, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+    return most;
+}
+
 // A surface made a solid `t` thick, on the side its faces' normals point
 // (t < 0: the other side).
 hc_shape *hc_thicken(const hc_shape *s, double t)
@@ -10681,9 +10705,17 @@ hc_shape *hc_thicken(const hc_shape *s, double t)
         TopoDS_Shape r;
         for (GeomAbs_JoinType join : {GeomAbs_Intersection, GeomAbs_Arc}) {
             try {
+                // WORKAROUND (OpenCascade 8.0.2, BRepOffset_MakeOffset): where it fails it leaves the
+                // edges of the shape it was given with tolerances of millimetres or more, and whatever
+                // uses that shape next fails too: it works on a copy. A result with such edges passes
+                // for valid, and is wrong: refused
                 BRepOffset_MakeOffset mo;
-                mo.Initialize(s->shape, t, 1e-6, BRepOffset_Skin, Standard_False, Standard_False, join, Standard_True);
+                mo.Initialize(BRepBuilderAPI_Copy(s->shape).Shape(), t, 1e-6, BRepOffset_Skin, Standard_False,
+                              Standard_False, join, Standard_True);
                 mo.MakeOffsetShape();
+                // (nor is the other way of joining tried then: its result is hundredths of a millimetre off)
+                if (mo.IsDone() && loosest_edge(mo.Shape()) > 0.1 * std::abs(t))
+                    break;
                 if (mo.IsDone() && BRepCheck_Analyzer(mo.Shape()).IsValid() && solid_volume(mo.Shape()) > 0) {
                     r = mo.Shape();
                     break;

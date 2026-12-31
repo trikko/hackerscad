@@ -34,8 +34,8 @@ fi
 src="$root/source/hackerscad/kernel/occt"
 dll="$out/hcad_native.dll"
 # rebuilt when the shim's content, its options or the OpenCascade it builds on change (see build-native.sh)
-flags="-std=c++17 -O2 -ffp-contract=off -D_USE_MATH_DEFINES"
-sum="$( (cat "$src/shim.cpp" "$src/shim.h"; echo "$flags $occt_inc") | cksum | cut -d' ' -f1)"
+flags="-std=c++17 -O2 -ffp-contract=off -D_USE_MATH_DEFINES -DOCCT_NO_DEPRECATED"
+sum="$( (cat "$src/shim.cpp" "$src/shim.h" "$occt_inc/Standard_Version.hxx"; echo "$flags $occt_inc") | cksum | cut -d' ' -f1)"
 if ! [ -f "$dll" ] || [ "$(cat "$dll.stamp" 2>/dev/null)" != "$sum" ]; then
     "$cxx" $flags -I"$occt_inc" -c "$src/shim.cpp" -o "$out/shim.o"
     occt="TKernel TKMath TKG2d TKG3d TKGeomBase TKGeomAlgo TKBRep TKTopAlgo TKPrim TKBO TKBool TKFillet \

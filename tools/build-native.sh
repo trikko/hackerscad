@@ -35,8 +35,10 @@ if [ -z "$occt_inc" ]; then
 fi
 # no fused multiply-adds (clang makes them on Apple Silicon, and on ARM by default): they round otherwise
 # than x86, and on macOS a knurl's direct build came out broken, falling back on a boolean twenty times slower
-flags="-std=c++17 -O2 -ffp-contract=off -fPIC"
-sum="$( (cat "$src/shim.cpp" "$src/shim.h"; echo "$flags") | cksum | cut -d' ' -f1)"
+# OCCT_NO_DEPRECATED: the names of its collections (TopTools_ListOfShape) that 8.0 calls deprecated are the ones 7.9 has
+flags="-std=c++17 -O2 -ffp-contract=off -DOCCT_NO_DEPRECATED -fPIC"
+# built again on another version of OpenCascade too: its classes change
+sum="$( (cat "$src/shim.cpp" "$src/shim.h" "$occt_inc/Standard_Version.hxx"; echo "$flags") | cksum | cut -d' ' -f1)"
 if ! [ -f "$lib" ] || [ "$(cat "$lib.stamp" 2>/dev/null)" != "$sum" ]; then
     ${CXX:-g++} $flags -I"$occt_inc" -c "$src/shim.cpp" -o "$out/shim.o"
     rm -f "$lib"
