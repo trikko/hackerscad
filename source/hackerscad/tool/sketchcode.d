@@ -14,7 +14,7 @@ import hackerscad.lang.errors : Span;
 import hackerscad.lang.lexer;
 import hackerscad.lang.sketchval : SketchView;
 import hackerscad.geom.vec : Vec3;
-import hackerscad.tool.codegen : CodegenException, Edit, offsetOf;
+import hackerscad.tool.codegen : CodegenException, Edit, offsetOf, statementEnd;
 
 /// Writes `statement(names)` at the end of sketch `v`'s code, the names
 /// those of entities `ids` (given first where a call has none): the new
@@ -201,10 +201,10 @@ struct SketchWriter
         size_t indentEnd = lineStart;
         while (indentEnd < source.length && (source[indentEnd] == ' ' || source[indentEnd] == '\t'))
             indentEnd++;
-        immutable indent = source[lineStart .. indentEnd];
-        size_t at = offsetOf(source, toks[last].span) + 1;
-        while (at < source.length && source[at] != '\n')
-            at++;
+        // one level in when the function opens on that line too
+        immutable indent = source[lineStart .. indentEnd] ~ (offsetOf(source, toks[bodyOpen].span) >= lineStart ? "    " : "");
+        // not at the end of the line when more code is on it: a return there, or the function's own '}'
+        immutable at = statementEnd(source, offsetOf(source, toks[last].span) + 1);
         string text;
         foreach (st; added)
             text ~= "\n" ~ indent ~ st ~ ";";
@@ -235,7 +235,7 @@ struct SketchWriter
         if (from == 0 || source[from - 1] != '\n')
             return false;
         size_t to = offsetOf(source, toks[end + 1].span) + 1;
-        while (to < source.length && (source[to] == ' ' || source[to] == '\t'))
+        while (to < source.length && (source[to] == ' ' || source[to] == '\t' || source[to] == '\r'))
             to++;
         if (to < source.length && source[to] != '\n')
             return false;
@@ -1299,4 +1299,52 @@ unittest
     assert(moved.canFind("s.point(1.23, -3.mm, fixed: true)") && moved.canFind("s.point(42, 5.5)"), moved);
     assert(movePoints(src, file, v, [on(8)], [Vec3(1, 1)], why) is null && why.canFind("computed"), why);
     assert(movePoints(src, file, v, [on(9)], [Vec3(1, 1)], why) is null && why.canFind("shape"), why);
+}
+
+unittest
+{
+    import std.algorithm : canFind;
+    import std.array : replace;
+    import std.file : tempDir;
+    import std.path : buildPath;
+    import hackerscad.lang.interp : Interp;
+    import hackerscad.lang.sketchval : SketchVal;
+    import hackerscad.kernel.occt.backend : OcctKernel;
+
+    immutable file = buildPath(tempDir, "hcad-sketchlines.hcad");
+    auto kernel = new OcctKernel;
+    SketchView viewOf(string src)
+    {
+        auto it = new Interp(kernel);
+        it.runSource(src, file);
+        return (cast(SketchVal) it.sketches[$ - 1]).view();
+    }
+    string added(string src)
+    {
+        auto v = viewOf(src);
+        auto w = SketchWriter(src, file, v);
+        w.add("s.horizontal(l)");
+        auto r = w.result();
+        viewOf(r);   // still a model
+        return r;
+    }
+    // more code after the sketch's last statement, on its line: the statement goes between them
+    enum body = "auto s = sketch(); auto l = s.line(vec(0, 0), vec(9, 1));";
+    auto a = added("@part Solid p() { " ~ body ~ " return box(1, 1, 1); }\n");
+    assert(a.canFind("vec(9, 1));\n    s.horizontal(l); return box"), a);
+    a = added("@part\nSolid p()\n{\n    " ~ body ~ " /* a note\n    over two */\n    return box(1, 1, 1);\n}\n");
+    assert(a.canFind("vec(9, 1));\n    s.horizontal(l); /* a note"), a);
+    a = added("@part\nSolid p()\n{\n    " ~ body ~ "   // the base /* */\n    return box(1, 1, 1);\n}\n");
+    assert(a.canFind("// the base /* */\n    s.horizontal(l);\n    return"), a);
+
+    // a constraint's line goes with Windows line ends too
+    immutable unix = "@part\nSolid p()\n{\n    auto s = sketch();\n    auto l = s.line(vec(0, 0), vec(9, 1));\n"
+        ~ "    s.horizontal(l);\n    return box(1, 1, 1);\n}\n";
+    immutable dos = unix.replace("\n", "\r\n");
+    auto dv = viewOf(dos);
+    auto w = SketchWriter(dos, file, dv);
+    assert(w.drop(dv.constraints[0].span));
+    w.add("s.vertical(l)");
+    auto d = w.result();
+    assert(!d.canFind("horizontal") && d.replace("\r", "").canFind("vec(9, 1));\n    s.vertical(l);\n    return"), d);
 }
