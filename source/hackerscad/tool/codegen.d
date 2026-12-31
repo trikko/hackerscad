@@ -2186,47 +2186,66 @@ unittest
 /// one edit, from the import to `e`'s end, its selection kept on `e`'s.
 Edit withImport(string source, Edit e, string mod, string[] names)
 {
-    import std.regex : regex, matchFirst;
-    import std.string : indexOf, strip;
-    import std.array : split;
-    // already there: the whole module (or all of std), or a selective import with them all
-    auto whole = matchFirst(source, regex(`(?m)^\s*import\s+((std\.)?` ~ mod ~ `|std)\s*;`));
-    if (!whole.empty)
-        return e;
-    auto sel = matchFirst(source, regex(`(?m)^\s*import\s+(std\.)?` ~ mod ~ `\s*:([^;]*);`));
+    // read as tokens: a comment may hold an import, and an import may span lines
+    auto toks = lex(source, "");
     size_t at;
     string add;
-    if (!sel.empty)
+    foreach (i, t; toks)
     {
-        string[] have;
-        foreach (n; sel[2].split(","))
-            have ~= n.strip;
+        if (t.kind != Tok.kwImport)
+            continue;
+        string path;
+        size_t k = i + 1;
+        for (; k < toks.length && (toks[k].kind == Tok.ident || toks[k].kind == Tok.dot); k++)
+            path ~= toks[k].kind == Tok.dot ? "." : toks[k].text;
+        if (k >= toks.length || (path != mod && path != "std." ~ mod && path != "std"))
+            continue;
+        // already there: the whole module (or all of std), or a selective import with them all
+        if (toks[k].kind == Tok.semicolon)
+            return e;
+        if (path == "std" || toks[k].kind != Tok.colon || add.length)
+            continue;
+        string[] have = [""];
+        for (k++; k < toks.length && toks[k].kind != Tok.semicolon; k++)
+            if (toks[k].kind == Tok.comma)
+                have ~= "";
+            else
+                have[$ - 1] ~= toks[k].text;
         string[] missing;
         foreach (n; names)
             if (!have.canFind(n))
                 missing ~= n;
-        if (!missing.length)
+        if (!missing.length || k >= toks.length)
             return e;
         // before the ';' of that import
-        at = source.length - sel.post.length - 1;
+        at = offsetOf(source, toks[k].span);
         add = ", " ~ missing.join(", ");
     }
-    else
+    if (add.length == 0)
     {
         // after the module line and the imports at the top, else at the very top
-        size_t line = 0, after = 0;
-        foreach (l; source.split("\n"))
+        size_t last;
+        for (size_t k = 0; k < toks.length;)
         {
-            immutable t = l.strip;
-            immutable end = line + l.length + 1;
-            if (t.length >= 7 && (t[0 .. 7] == "module " || t[0 .. 7] == "import "))
-                after = end;
-            else if (t.length && t[0 .. 2] != "//")
+            immutable start = toks[k].kind == Tok.kwPublic || toks[k].kind == Tok.kwPrivate ? k + 1 : k;
+            if (start >= toks.length || (toks[start].kind != Tok.kwModule && toks[start].kind != Tok.kwImport))
                 break;
-            line = end;
+            k = start;
+            while (k < toks.length && toks[k].kind != Tok.semicolon)
+                k++;
+            last = k++;
         }
-        at = after > source.length ? source.length : after;
-        add = "import std." ~ mod ~ " : " ~ names.join(", ") ~ ";\n";
+        add = "import std." ~ mod ~ " : " ~ names.join(", ") ~ ";";
+        if (last > 0 && last < toks.length)
+        {
+            at = statementEnd(source, offsetOf(source, toks[last].span) + 1);
+            if (at < source.length && source[at] == '\n')
+                at++;
+            else
+                add = " " ~ add;   // with code after it on the line
+        }
+        if (at == 0 || source[at - 1] == '\n')
+            add ~= "\n";
     }
     if (at > e.offset)
         throw new CodegenException("the import goes after the edit");
@@ -2612,4 +2631,34 @@ unittest
     auto chain = "@part\nSolid p()\n{\n    return box(9, 9, 9)\n        .y() // turned\n        ;\n}\n";
     a = appendToPart(chain, "m.hcad", "p", ".x()").apply(chain);
     assert(a.canFind("        .y() // turned\n        .x()\n        ;\n"), a);
+}
+
+unittest
+{
+    // where the import goes: after the module line whatever is above it, after an import over more lines
+    string imported(string src)
+    {
+        auto e = appendToPart(src, "m.hcad", "p", ".x()");
+        return withImport(src, e, "hardware", ["hole"]).apply(src);
+    }
+    enum part = "@part\nSolid p()\n{\n    return box(1, 1, 1);\n}\n";
+    enum line = "import std.hardware : hole;\n";
+    auto a = imported("/* header */\nmodule m;   // the model\n\n" ~ part);
+    assert(a.canFind("module m;   // the model\n" ~ line ~ "\n@part"), a);
+    a = imported("import std.shapes :\n    tube,\n    star;\n" ~ part);
+    assert(a.canFind("    star;\n" ~ line ~ "@part"), a);
+    // one in a comment is not there; one inside another line's code
+    a = imported("module m;\n/*\nimport std.hardware;\n*/\n" ~ part);
+    assert(a.canFind("module m;\n" ~ line ~ "/*"), a);
+    a = imported("module m; " ~ part);
+    assert(a.canFind("module m; import std.hardware : hole; @part"), a);
+    a = imported("module m;\r\n" ~ part);
+    assert(a.canFind("module m;\r\n" ~ line ~ "@part"), a);
+    // a line of one character, and a selective import over more lines
+    a = imported("@part Solid p()\n{\n    return box(1, 1, 1);\n}\n");
+    assert(a.canFind(line ~ "@part"), a);
+    a = imported("import std.hardware :\n    M3, // screws\n    M4;\n" ~ part);
+    assert(a.canFind("    M4, hole;\n@part"), a);
+    auto brace = "{\n" ~ part;
+    assert(withImport(brace, Edit(brace.length, 0, "x", brace.length, 0), "hardware", ["hole"]).offset == 0);
 }
