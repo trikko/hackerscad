@@ -152,7 +152,7 @@ mixin template ControlMethods()
                 if (p.safe!bool("now").or(false))
                     reply(full(), null);
                 else
-                    whenIdle(() => reply(full(), null));
+                    whenStill(() => reply(full(), null));
                 return;
             }
         case "pick":
@@ -1509,7 +1509,7 @@ mixin template ControlMethods()
         case "project":
             {
                 // model points to view fractions ("points"), view fractions to what is there ("screen")
-                whenIdle(() {
+                whenStill(() {
                     JValue r = JSOB();
                     if (has("points"))
                     {
@@ -1601,7 +1601,7 @@ mixin template ControlMethods()
         case "measure":
             {
                 // between a and b (part names or points [x, y, z]), or the two selected items
-                whenIdle(() {
+                whenStill(() {
                     import hackerscad.gui.measure : measure;
                     size_t next;
                     Item ia, ib;

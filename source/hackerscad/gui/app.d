@@ -3,7 +3,7 @@
 module hackerscad.gui.app;
 
 import std.file : exists, readText, write, thisExePath;
-import core.time : MonoTime;
+import core.time : MonoTime, msecs;
 import std.path : baseName, dirName, buildPath, extension, absolutePath, buildNormalizedPath;
 import std.format : format;
 import std.string : toLower, toUpper;
@@ -2409,6 +2409,7 @@ private:
         last = o;
         selectorKernel = null;
         hadResult = true;
+        lastChange = MonoTime.currTime;
         if (drawingWin !is null && o.ok)
             drawingWin.setSheets(o.drawings);
         // the sketches made, or the last good ones while the code has an error
@@ -7287,6 +7288,22 @@ private:
     /// The answer of the socket request being handled, for the steps it leaves for later (whenIdle).
     void delegate(JValue, string) controlReply;
 
+    /// When something last changed what the window shows: an evaluation's result, or a request that may change it.
+    MonoTime lastChange;
+
+    /// The requests that only read: they change nothing the next one would have to wait for.
+    static bool onlyReads(string method) => method == "state" || method == "measure" || method == "project";
+
+    /// whenIdle for a request that has changed nothing yet: at once when the window has long been still, as
+    /// waiting would find it as it is.
+    void whenStill(void delegate() f)
+    {
+        if (busy() || MonoTime.currTime - lastChange < 200.msecs)
+            whenIdle(f);
+        else
+            f();
+    }
+
     void whenIdle(void delegate() f)
     {
         // a step of a socket request that fails answers it with the error: else the agent would wait for
@@ -7358,7 +7375,11 @@ private:
                 only[name] = true;
             }
         }
+        if (!onlyReads(method))
+            lastChange = MonoTime.currTime;
         dispatchControl(method, p, (JValue r, string e) {
+            if (!onlyReads(method))
+                lastChange = MonoTime.currTime;
             agentText = text();
             userChange = JValue.init;
             if (only.length && r.isObject)
