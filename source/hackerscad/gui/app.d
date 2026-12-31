@@ -6838,10 +6838,18 @@ private:
 
     string lastCopied;   /// what the latest copy put on the clipboard, for the control socket
 
+    /// Why an operation is not written: shown to the user, and the answer of the socket request that asked for it.
+    void refuse(string why)
+    {
+        info(why);
+        if (controlReply !is null)
+            controlReply(JValue.init, why);
+    }
+
     void appendFeature(PartMesh part, string call, string placeholder)
     {
         if (busy())
-            return info("wait for the evaluation to finish, then try again");
+            return refuse("wait for the evaluation to finish, then try again");
         writeFeature(part, call, placeholder);
     }
 
@@ -6850,7 +6858,7 @@ private:
     void writeFeature(PartMesh part, string call, string placeholder)
     {
         if (part.span.file != absolutePath(path))
-            return info(format("part '%s' is defined in another file", part.name));
+            return refuse(format("part '%s' is defined in another file", part.name));
         try
         {
             // on a piece of @parts, that piece alone
@@ -6870,9 +6878,9 @@ private:
             info("");
         }
         catch (CodegenException e)
-            info(e.msg);
+            refuse(e.msg);
         catch (HcadError e)
-            info("fix the errors in the code first: " ~ e.msg);
+            refuse("fix the errors in the code first: " ~ e.msg);
     }
 
     /// Applies an edit to the buffer (one undo step) and selects its placeholder. `fromModel`: what it
