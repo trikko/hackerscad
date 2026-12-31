@@ -7474,3 +7474,12 @@ unittest
     auto e = errorIn("auto p = P(1, a: 5);", "struct P { Length a = 1.mm; Length b = 2.mm; }");
     assert(e.code == Code.unknownArg && e.message.canFind("'a' given both"), e.message);
 }
+
+unittest
+{
+    // hull's grow in the file's unit, as every length; an infinite one said for what it is
+    auto r = runModel("@unit(inch) module m; import std;\n"
+        ~ "unittest { writeln(hull(box(1, 1, 1), grow: 1).volume == hull(box(1, 1, 1), grow: 1.inch).volume); }");
+    assert(r.log.length == 1 && r.log[0].text == "true");
+    assert(errorIn("hull(box(1, 1, 1), grow: 1.0 / 0);").message.canFind("grow: is a length"));
+}

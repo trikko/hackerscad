@@ -2266,10 +2266,10 @@ private void installGeometry(Interp it, Env env, void delegate(string, BuiltinIm
                 throw new HcadError(Code.unknownArg, "hull takes the shapes, hull(a, b, …) or hull([a, b, …]), and "
                     ~ "grow:", *(n in a.namedSpans), Interp.suggest(n, ["grow"]));
             auto g = *(n in a.named);
-            if (!g.isNum || (g.n.dim != Dim.length && g.n.dim != Dim.none) || g.n.value < 0)
+            if (!g.isNum || (g.n.dim != Dim.length && g.n.dim != Dim.none) || !(g.n.value >= 0 && isFinite(g.n.value)))
                 throw new HcadError(Code.type, "grow: is a length, 0 or more (how much bigger all round)",
                     *(n in a.namedSpans));
-            grow = g.n.value;
+            grow = g.n.value * (g.n.dim == Dim.none && a.caller ? a.caller.unitFactor : 1);
         }
         SolidVal[] items;
         void add(Value v, Span span)
