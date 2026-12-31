@@ -3846,8 +3846,8 @@ unittest
     auto pocket = at(kernel.box(4, 4, 4), Vec3(bb.min.x - 1, c.y - 2, c.z - 2));
     auto part = kernel.boolean(kernel.boolean(block, hole, BoolOp.cut), pocket, BoolOp.cut);
     auto filled = shapeOfShadows(kernel, part, Span("t.hcad"));
-    // 0.02 inside on every side
-    assert(abs(kernel.volume(filled) - 19.96 * 19.96 * 9.96) < 1, format("the part filled: %s mm³", kernel.volume(filled)));
+    // 0.02 inside on every side, to half a pixel (0.005) of the grid the shadows are traced on
+    assert(abs(kernel.volume(filled) - 19.96 * 19.96 * 9.96) < 0.005 * 1600, format("the part filled: %s mm³", kernel.volume(filled)));
     auto voids = kernel.boolean(filled, part, BoolOp.cut);
     assert(abs(kernel.volume(voids) - (PI * 9 * 10 + 3 * 4 * 4)) < 2, "its voids: the hole and the pocket inside the block");
 }

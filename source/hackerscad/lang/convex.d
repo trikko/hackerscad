@@ -837,50 +837,121 @@ public Brep projectionOn(BrepKernel k, Brep b, Vec3 origin, Vec3 normal, Span sp
 /// y and z, each without the holes in it (and 0.02 mm inside its outline),
 /// pulled across it and intersected.
 /// What it has and `b` has not are `b`'s voids, as a solid.
-public Brep shapeOfShadows(BrepKernel k, Brep b, Span span)
+public Brep shapeOfShadows(BrepKernel k, Brep b, Span span) => pulledAcross(k, shadowsOf(k, b, span), 0.02);
+
+/// The voids of `part` and of its copy `copy`, both in `part` filled from its shadows (shapeOfShadows): [the
+/// copy's, the part's]. A part that comes from a mesh has facets up to some hundredths of a millimetre off the
+/// curves its shadows are pulled along, and where the two run into each other OpenCascade gives up: the shape is
+/// then made again a little smaller, its outlines as arcs or as they were traced, until one can be cut.
+public Brep[2] voidsOf(BrepKernel k, Brep copy, Brep part, Span span)
 {
+    auto shadows = shadowsOf(k, part, span);
+    static immutable insets = [0.1, 0.05, 0.15, 0.02];
+    foreach (i, inset; insets)
+        try
+        {
+            auto filled = pulledAcross(k, shadows, inset);
+            // the part first: a mesh is what fails, and then the copy need not be cut
+            auto ofPart = k.boolean(filled, part, BoolOp.cut);
+            return [k.boolean(filled, copy, BoolOp.cut), ofPart];
+        }
+        catch (KernelException e)
+        {
+            if (i + 1 == insets.length)
+                throw e;
+        }
+    assert(0);
+}
+
+/// The outlines of a part's shadow along one axis, its holes left out, and how it lies.
+private struct Shadow
+{
+    double[][] outlines;   /// x y of the points of each, on XY
+    Vec3 axis;             /// the part was turned about it by `angle` to bring the view onto z
+    double angle;
+    double from, height;   /// where the turned part starts along z, and how tall it is
+    double pixel;          /// of the grid it was traced on
+}
+
+private Shadow[3] shadowsOf(BrepKernel k, Brep b, Span span)
+{
+    import std.algorithm : sort;
     import std.math : PI_2;
-    Brep shape;
+    import hackerscad.geom.outlinefit : shadowLoops;
+    Shadow[3] r;
+    auto m = k.tessellate(b, 0.02, 0.2).welded;
     // each view turned onto z: from above as it is, x and y turned up
-    foreach (turn; [Vec3(0, 0, 0), Vec3(0, -PI_2, 0), Vec3(PI_2, 0, 0)])
+    foreach (vi, turn; [Vec3(0, 0, 0), Vec3(0, -PI_2, 0), Vec3(PI_2, 0, 0)])
     {
         immutable axis = turn.y != 0 ? Vec3(0, 1, 0) : Vec3(1, 0, 0), angle = turn.x + turn.y;
-        auto s = angle != 0 ? k.rotate(b, axis, angle) : b;
-        auto box = k.bbox(s);
-        auto shadow = projectionOf(k, s, span);
-        // the shadow's faces by their outer outlines (the longest loop around each)
-        Brep[] filled;
-        foreach (f; 0 .. cast(int) k.faceCount(shadow))
+        // the plane's axes and its normal on the part as it lies: turned back
+        Vec3 back(Vec3 p) => angle == 0 ? p : turned(p, axis, -angle);
+        immutable u = back(Vec3(1, 0, 0)), v = back(Vec3(0, 1, 0)), n = back(Vec3(0, 0, 1));
+        Vec3 lo = Vec3(double.infinity, double.infinity, double.infinity), hi = -lo;
+        foreach (i; 0 .. m.vertexCount)
         {
-            double best = 0;
-            double[] xy;
-            foreach (loop; k.faceLoops(shadow, f, 0.01))
-            {
-                double area = 0;
-                foreach (i; 0 .. loop.length)
-                {
-                    immutable p = loop[i], q = loop[(i + 1) % loop.length];
-                    area += p.x * q.y - q.x * p.y;
-                }
-                if (abs(area) > best)
-                {
-                    best = abs(area);
-                    xy.length = 0;
-                    foreach (p; loop)
-                        xy ~= [p.x, p.y];
-                }
-            }
-            if (xy.length >= 6)
-                filled ~= k.polygon(xy);
+            immutable p = m.vertex(i), q = Vec3(p.dot(u), p.dot(v), p.dot(n));
+            lo = Vec3(min(lo.x, q.x), min(lo.y, q.y), min(lo.z, q.z));
+            hi = Vec3(max(hi.x, q.x), max(hi.y, q.y), max(hi.z, q.z));
         }
-        if (filled.length == 0)
+        // traced on a grid, one outline round each piece of the shadow: the shadows of the part's faces joined
+        // (projectionOf) leave, for a mesh, slivers side by side that do not join
+        immutable pixel = max(0.01, max(hi.x - lo.x, hi.y - lo.y) / 2000);
+        double[][] outer;
+        foreach (loop; shadowLoops(m, u, v, pixel))
+        {
+            double[] xy;
+            foreach (p; loop)
+                xy ~= [p[0], p[1]];
+            if (xy.length >= 6 && loopArea(xy) > 100 * pixel * pixel)
+                outer ~= xy;
+        }
+        if (outer.length == 0)
             throw new HcadError(Code.type, "the solid casts no shadow", span);
+        // one inside another (what stands in a hole of the shadow) adds nothing once the hole is filled
+        outer.sort!((x, y) => loopArea(x) > loopArea(y));
+        double[][] kept;
+        foreach (o; outer)
+        {
+            bool covered;
+            foreach (q; kept)
+                covered = covered || liesIn(o, q);
+            if (!covered)
+                kept ~= o;
+        }
+        r[vi] = Shadow(kept, axis, angle, lo.z, hi.z - lo.z, pixel);
+    }
+    return r;
+}
+
+/// Whether outline `a` (x y of its points) is inside `b`: outlines traced on one grid, that never cross.
+private bool liesIn(const double[] a, const double[] b)
+{
+    immutable x = a[0], y = a[1];
+    bool inside;
+    for (size_t p = 0, q = b.length - 2; p + 1 < b.length; q = p, p += 2)
+        if ((b[p + 1] > y) != (b[q + 1] > y)
+            && x < (b[q] - b[p]) * (y - b[p + 1]) / (b[q + 1] - b[p + 1]) + b[p])
+            inside = !inside;
+    return inside;
+}
+
+/// The three shadows, `inset` inside their outlines (`arcs`: read as lines and arcs, not point by point), pulled
+/// across the part and intersected.
+private Brep pulledAcross(BrepKernel k, const Shadow[3] shadows, double inset)
+{
+    Brep shape;
+    foreach (ref s; shadows)
+    {
+        Brep[] filled;
+        foreach (xy; s.outlines)
+            filled ~= fittedLoop(k, xy.dup, 1.5 * s.pixel, true);
         // a hair inside: its sides would lie on the part's own faces, and cutting one from the other would
         // leave slivers of them
-        auto outline = k.profileOffset(unionOfProfiles(k, filled), -0.02);
-        auto prism = k.translate(k.extrude(outline, box.size.z + 2, 0), Vec3(0, 0, box.min.z - 1));
-        if (angle != 0)
-            prism = k.rotate(prism, axis, -angle);
+        auto outline = k.profileOffset(unionOfProfiles(k, filled), -inset);
+        auto prism = k.translate(k.extrude(outline, s.height + 2, 0), Vec3(0, 0, s.from - 1));
+        if (s.angle != 0)
+            prism = k.rotate(prism, s.axis, -s.angle);
         shape = shape is null ? prism : k.boolean(shape, prism, BoolOp.common);
     }
     return shape;

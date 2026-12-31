@@ -2213,3 +2213,40 @@ JValue launchWindow(string path, string name, string code = null, string dir = n
         st["window"] = name;
     return st;
 }
+
+unittest
+{
+    import std.process : environment, thisProcessID;
+    if (environment.get("HCAD_TESTS") == "fast")
+        return;   // seconds: not among the quick ones
+    // the usual copy: of a mesh with curved walls, its facets nearly on the curves its shadows are filled along
+    // (where cutting one from the other failed, and the whole review with it). The copy is exact: nothing to report
+    import std.file : tempDir, write, mkdirRecurse, rmdirRecurse;
+    import hackerscad.io.stl : toStl;
+    import hackerscad.tool.features : meshOf;
+    auto dir = buildPath(tempDir, format("hcad-mcp-stl-%d", thisProcessID));
+    mkdirRecurse(dir);
+    scope (exit)
+        rmdirRecurse(dir);
+    immutable model = buildPath(dir, "ring.hcad");
+    enum ring = "@part Solid copy() => cylinder(d: 30, h: 12).fillet(edges.of(faces.top), r: 2)\n"
+        ~ "    - cylinder(d: 10, h: 40, center: true).move(x: 4);\n";
+    write(model, ring);
+    write(buildPath(dir, "ring.stl"), toStl(meshOf(model, "copy").welded));
+    write(model, ring ~ "@part Solid original() => load(\"ring.stl\");\n");
+    string call(string tool, string more)
+    {
+        auto r = handle(parseJSONComplete(`{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "` ~ tool
+            ~ `", "arguments": {"path": ` ~ JValue(model).toString ~ more ~ `}}}`));
+        assert(!r["result"]["isError"].get!bool, r.toString);
+        return r["result"]["content"][0]["text"].get!string;
+    }
+    enum pair = `, "a": "copy", "b": "original"`;
+    immutable voids = call("hcad_lines", pair ~ `, "voids": true`);
+    assert(voids.canFind("the drawings match"), voids);
+    immutable review = call("hcad_review", pair);
+    assert(review.canFind("4. drawings of the voids") && !review.canFind("not compared")
+        && review.canFind("both surfaces are 95% or more"), review);
+    immutable match = call("hcad_match", pair);
+    assert(match.canFind("not in the copy (0,") && match.canFind("in both, different (0,"), match);
+}

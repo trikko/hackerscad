@@ -885,9 +885,16 @@ final class Run
         closeOnes();
         if (voids)
         {
-            s ~= "\n4. drawings of the voids (lines with the holes and pockets made solid)\n"
-                ~ drop(lines(a, b, 0, 12, false, true, unused));
-            closeOnes();
+            s ~= "\n4. drawings of the voids (lines with the holes and pockets made solid)\n";
+            // without them the rest of the review still stands: said, not thrown away with it
+            try
+            {
+                s ~= drop(lines(a, b, 0, 12, false, true, unused));
+                closeOnes();
+            }
+            catch (KernelException e)
+                s ~= "  not compared: the holes and pockets of these two could not be made solid (" ~ e.msg
+                    ~ ")\n  look at them with match, and with section where they are\n";
         }
         if (look.length == 3)
         {
@@ -987,12 +994,11 @@ final class Run
         string na = result.parts[a].name, nb = result.parts[b].name;
         if (voids)
         {
-            import hackerscad.kernel.brep : BoolOp;
-            import hackerscad.lang.convex : shapeOfShadows;
+            import hackerscad.lang.convex : voidsOf;
             import hackerscad.lang.errors : Span;
-            auto filled = shapeOfShadows(kernel, result.parts[b].solid.brep, Span(path));
-            ma = kernel.tessellate(kernel.boolean(filled, result.parts[a].solid.brep, BoolOp.cut), tolerance, 0.2).welded;
-            mb = kernel.tessellate(kernel.boolean(filled, result.parts[b].solid.brep, BoolOp.cut), tolerance, 0.2).welded;
+            auto v = voidsOf(kernel, result.parts[a].solid.brep, result.parts[b].solid.brep, Span(path));
+            ma = kernel.tessellate(v[0], tolerance, 0.2).welded;
+            mb = kernel.tessellate(v[1], tolerance, 0.2).welded;
             na = "the voids of " ~ na;
             nb = "the voids of " ~ nb;
         }
