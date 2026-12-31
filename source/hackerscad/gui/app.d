@@ -1502,6 +1502,7 @@ final class MainWindow
         action(app, "reference", [], () => openUri(appWebsite ~ "/blob/main/docs/LANGUAGE.md"));
         action(app, "guides", [], () => openUri(appWebsite ~ "/blob/main/docs/GUIDES.md"));
 
+        recovery = new Recovery;
         evaluator = new Evaluator;
         evaluator.onResult = &showOutcome;
         evaluator.onProgress = (string what) { stage = what; };
@@ -1516,6 +1517,7 @@ final class MainWindow
             updateTitle();
             idleAdd(PRIORITY_DEFAULT, () { refuseFile(refused, why); return false; });
         }
+        immutable forItsOwn = startText !is null || startName.length != 0;
         // --copy: that code, as a model of no file (Save asks for a name)
         if (startText !is null)
         {
@@ -1728,6 +1730,7 @@ final class MainWindow
             }
             if (control)
                 control.stop();
+            recovery.clear();
             return false;
         });
         // the file may be changed by someone else (an agent, another editor)
@@ -1736,6 +1739,18 @@ final class MainWindow
             checkDisk();
             return true;
         });
+        // changes not saved, kept aside every few seconds in case of a crash (gui/recovery.d); what one left is
+        // offered, but in a window opened for something of its own (an agent's, a screenshot)
+        timeoutAdd(PRIORITY_DEFAULT, 3000, () {
+            recovery.keep(modified, revision, absolutePath(path), fileless, text());
+            return true;
+        });
+        if (!forItsOwn)
+            timeoutAdd(PRIORITY_DEFAULT, 400, () {
+                if (screenshotPath.length == 0)
+                    offerRecovery();
+                return false;
+            });
         addNarrowLayout();
         window.present();
         // the previous run crashed: where its report is (gui/crashlog.d)

@@ -151,6 +151,72 @@ mixin template FileHandling()
         d.present(window);
     }
 
+    import hackerscad.gui.recovery : Recovery;
+    Recovery recovery;   /// this window's changes not saved, kept aside
+
+    /// Offers the changes a window that ended without saving them left (gui/recovery.d).
+    void offerRecovery()
+    {
+        import gid.adw.alert_dialog : AlertDialog;
+        import gid.adw.types : ResponseAppearance;
+        import hackerscad.gui.recovery : abandoned;
+        auto left = abandoned();
+        if (left.code is null)
+            return;
+        auto d = new AlertDialog("Recover unsaved changes?", format("hackerscad closed before the changes to “%s” were "
+            ~ "saved (%s). Recovered, they open here, not saved yet.", baseName(left.path), left.when));
+        d.addResponse("later", "_Ask Later");
+        d.addResponse("discard", "_Discard");
+        d.addResponse("recover", "_Recover");
+        d.setResponseAppearance("discard", ResponseAppearance.Destructive);
+        d.setResponseAppearance("recover", ResponseAppearance.Suggested);
+        d.setDefaultResponse("recover");
+        d.setCloseResponse("later");
+        d.connectResponse(null, (string response) {
+            if (response == "discard")
+                return left.forget();
+            if (response != "recover")
+                return left.leave();
+            // what this window has by now is asked about first; given up on, they stay for the next one
+            confirmDiscard(() {
+                recover(left.path, left.noFile, left.code);
+                // kept by this window from here on, before the old copy goes
+                recovery.keep(true, revision, absolutePath(path), fileless, text());
+                left.forget();
+            });
+        });
+        d.present(window);
+    }
+
+    /// `code` as the changes not saved of the model in `file`.
+    void recover(string file, bool neverSaved, string code)
+    {
+        agentText = null;
+        path = file;
+        noFile = neverSaved;
+        params.overrides = null;
+        params.preset = null;
+        params.invalidate();
+        firstResult = true;
+        resetInterface();
+        replaceCode(code);
+        // against the file as it is now: Undo to that text is no change
+        diskTime = neverSaved ? 0 : mtimeOf(path);
+        hasSaved = false;
+        if (diskTime)
+            try
+            {
+                savedHash = codeHash(readText(path));
+                hasSaved = true;
+            }
+            catch (Exception)
+            {
+            }
+        modified = !hasSaved || codeHash(code) != savedHash;
+        updateTitle();
+        note("recovered the unsaved changes to " ~ baseName(path));
+    }
+
     static long mtimeOf(string file)
     {
         import std.file : timeLastModified;
