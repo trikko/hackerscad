@@ -383,17 +383,67 @@ final class Evaluator
         running = false;
         if (!o.cancelled && o.generation == generation && onResult !is null)
             onResult(o);
-        if (hasPending || jobs.length)
-            startNext();
+        startWaiting();
     }
 
     /// The run on the worker is over: the next, if any.
     private void ended()
     {
         running = false;
-        if (hasPending || jobs.length)
+        startWaiting();
+    }
+
+    /// Starts what waits, unless something runs already: showing a result can ask for a task (Inspect on
+    /// the new model), started at once, and a second one beside it would share its kernel and drop its result.
+    private void startWaiting()
+    {
+        if (!running && (hasPending || jobs.length))
             startNext();
     }
+}
+
+version (unittest)
+{
+    /// Runs the main loop until `done`, for `ms` at most; whether it was done.
+    private bool loopUntil(bool delegate() done, long ms)
+    {
+        import core.time : msecs;
+        import gid.glib.main_context : MainContext;
+        auto sw = StopWatch(AutoStart.yes);
+        while (!done() && sw.peek.total!"msecs" < ms)
+        {
+            MainContext.default_().iteration(false);
+            Thread.sleep(1.msecs);
+        }
+        return done();
+    }
+}
+
+// tasks asked for while a result is shown run one after the other, and all give their result
+unittest
+{
+    import core.atomic : atomicLoad, atomicOp;
+    import core.time : msecs;
+    auto ev = new Evaluator;
+    shared int now, together;
+    int ended;
+    ev.onResult = (Outcome o) {
+        foreach (_; 0 .. 2)
+        {
+            ev.jobs ~= (Engine e) {
+                if (atomicOp!"+="(now, 1) > 1)
+                    atomicOp!"+="(together, 1);
+                Thread.sleep(50.msecs);
+                atomicOp!"-="(now, 1);
+                return () { ended++; };
+            };
+            if (!ev.running)
+                ev.startNext();
+        }
+    };
+    ev.request(Request("@part Solid p() => box(1, 1, 1);", "t.hcad"));
+    assert(loopUntil(() => ended == 2, 20_000));
+    assert(atomicLoad(together) == 0);
 }
 
 /// Evaluates on a kernel cache shared with previous evaluations: only what
