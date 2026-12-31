@@ -3,7 +3,7 @@
 /// line. `hackerscad` listens; the MCP server and scripts connect.
 module hackerscad.tool.guiclient;
 
-import core.time : seconds;
+import core.time : Duration, MonoTime, seconds;
 import std.conv : to;
 import std.format : format;
 import djson;
@@ -222,10 +222,41 @@ Received receiveLine(Socket s, ref char[] buf, out const(char)[] line)
     }
 }
 
+/// How long a request to a window may take in all while the window answers
+/// that it is at work: as an evaluation's (HCAD_MCP_TIMEOUT, in seconds,
+/// default 15 minutes, 0 for no limit).
+private Duration requestLimit()
+{
+    try
+        return environment.get("HCAD_MCP_TIMEOUT", "900").to!long.seconds;
+    catch (Exception)
+        return 900.seconds;
+}
+
+/// Whether the window answers at once, whatever it is evaluating.
+private bool answersNow(string window)
+{
+    try
+    {
+        auto s = controlSocket();
+        scope (exit)
+            s.close();
+        s.connect(controlAddress(window));
+        s.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, 10.seconds);
+        char[] buf;
+        const(char)[] line;
+        return sendAll(s, `{"method":"state","params":{"now":true,"only":["evaluating"]}}` ~ "\n")
+            && receiveLine(s, buf, line) == Received.line;
+    }
+    catch (SocketException)
+        return false;
+}
+
 /// Sends {"method": …, "params": …} to a window and returns the "result"
 /// member. Without a name, the only open window; with several, an error
-/// that lists them.
-JValue guiRequest(string window, string method, JValue params)
+/// that lists them. A window silent for `patience` is asked whether it is
+/// there: at work on a long evaluation it is waited for.
+JValue guiRequest(string window, string method, JValue params, Duration patience = 60.seconds)
 {
     import std.array : join;
     import std.algorithm : canFind;
@@ -253,7 +284,7 @@ JValue guiRequest(string window, string method, JValue params)
         sock.connect(controlAddress(window));
     catch (SocketException)
         throw new Exception(format("the hackerscad window '%s' does not answer", window));
-    sock.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, 60.seconds);
+    sock.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, patience);
 
     JValue req = JSOB("method", method);
     req["params"] = params;
@@ -265,8 +296,18 @@ JValue guiRequest(string window, string method, JValue params)
 
     char[] buf;
     const(char)[] answer;
-    if (receiveLine(sock, buf, answer) != Received.line)
-        throw new Exception("no answer from hackerscad");
+    immutable start = MonoTime.currTime, limit = requestLimit();
+    for (Received got; (got = receiveLine(sock, buf, answer)) != Received.line;)
+    {
+        if (got == Received.closed)
+            throw new Exception("no answer from hackerscad");
+        if (!answersNow(window))
+            throw new Exception(format("the hackerscad window '%s' does not answer", window));
+        if (limit > Duration.zero && MonoTime.currTime - start > limit)
+            throw new Exception(format("the hackerscad window '%s' is still evaluating the model: what was asked is done, "
+                ~ "its result is not there yet; hcad_gui_state with now: true tells how far it is, hcad_gui_stop stops it",
+                window));
+    }
     auto resp = parseJSONComplete(answer);
     if (auto e = resp.getPtr("error"))
     {
@@ -384,4 +425,65 @@ unittest
     collector.join();
     pair[0].close();
     assert(sent && got == Received.line && line.length == data.length - 1);
+}
+
+version (Posix) unittest
+{
+    // a window at work longer than the patience is waited for, one that answers nothing is not
+    import core.atomic : atomicLoad, atomicStore;
+    import core.thread : Thread;
+    import core.time : msecs;
+    import std.algorithm : canFind;
+    import std.conv : text;
+    import std.exception : collectException;
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir;
+    import std.process : thisProcessID;
+    auto saved = environment.get("XDG_RUNTIME_DIR");
+    auto dir = buildPath(tempDir, text("hcad-wait-", thisProcessID));
+    environment["XDG_RUNTIME_DIR"] = dir;
+    scope (exit)
+    {
+        if (saved is null)
+            environment.remove("XDG_RUNTIME_DIR");
+        else
+            environment["XDG_RUNTIME_DIR"] = saved;
+        rmdirRecurse(dir);
+    }
+    mkdirRecurse(controlDir());
+    auto listener = controlSocket();
+    listener.bind(new UnixAddress(socketPath("slow")));
+    listener.listen(4);
+    shared bool stop;
+    void serve(Socket c)
+    {
+        new Thread({
+            scope (exit)
+                c.close();
+            char[] buf;
+            const(char)[] line;
+            if (receiveLine(c, buf, line) != Received.line)
+                return;
+            if (!line.canFind(`"now"`))
+                Thread.sleep(400.msecs);
+            sendAll(c, `{"result":{"n":7}}` ~ "\n");
+        }).start();
+    }
+    auto server = new Thread({
+        auto set = new SocketSet;
+        while (!atomicLoad(stop))
+        {
+            set.reset();
+            set.add(listener);
+            if (Socket.select(set, null, null, 50.msecs) > 0)
+                serve(listener.accept());
+        }
+    });
+    server.start();
+    scope (exit)
+    {
+        atomicStore(stop, true);
+        server.join();
+        listener.close();
+    }
+    assert(guiRequest("slow", "edit", JSOB(), 100.msecs)["n"].get!int == 7);
 }
