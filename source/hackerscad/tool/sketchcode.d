@@ -1110,7 +1110,7 @@ string setConstruction(string source, string file, const ref SketchView v, const
         }
         else if (on)
             changes ~= Change(at(close), at(close), t[close - 1].kind == Tok.lparen ? "construction: true"
-                : ", construction: true");
+                : t[close - 1].kind == Tok.comma ? " construction: true" : ", construction: true");
     }
     import std.algorithm : sort;
     changes.sort!((a, b) => a.from > b.from);
@@ -1222,10 +1222,14 @@ string movePoints(string source, string file, const ref SketchView v, const(size
         }
         // its first two arguments, each a number (maybe negative, maybe .mm), maybe named x: and y:
         size_t k = c + 1;
-        foreach (axis; 0 .. 2)
+        foreach (nth; 0 .. 2)
         {
+            size_t axis = nth;
             if (t[k].kind == Tok.ident && t[k + 1].kind == Tok.colon)
+            {
+                axis = t[k].text == "y" ? 1 : t[k].text == "x" ? 0 : nth;   // named, in either order
                 k += 2;
+            }
             immutable start = k;
             if (t[k].kind == Tok.minus)
                 k++;
@@ -1347,4 +1351,43 @@ unittest
     w.add("s.vertical(l)");
     auto d = w.result();
     assert(!d.canFind("horizontal") && d.replace("\r", "").canFind("vec(9, 1));\n    s.vertical(l);\n    return"), d);
+}
+
+unittest
+{
+    import std.algorithm : canFind;
+    import std.file : tempDir;
+    import std.path : buildPath;
+    import hackerscad.lang.interp : Interp;
+    import hackerscad.lang.sketchval : SketchVal;
+    import hackerscad.kernel.occt.backend : OcctKernel;
+
+    immutable file = buildPath(tempDir, "hcad-sketchargs.hcad");
+    auto kernel = new OcctKernel;
+    SketchView viewOf(string src)
+    {
+        auto it = new Interp(kernel);
+        it.runSource(src, file);
+        return (cast(SketchVal) it.sketches[$ - 1]).view();
+    }
+    size_t first(const ref SketchView v, string kind)
+    {
+        foreach (i, e; v.entities)
+            if (e.kind == kind && !e.reference)
+                return i;
+        assert(0, kind);
+    }
+
+    // construction after a trailing comma
+    string why;
+    immutable comma = "@part\nSolid p()\n{\n    auto s = sketch();\n    s.line(vec(0, 0), vec(9, 1),);\n    return box(1, 1, 1);\n}\n";
+    auto cv = viewOf(comma);
+    auto c = setConstruction(comma, file, cv, [first(cv, "line")], true, why);
+    assert(c.canFind("vec(9, 1), construction: true);"), c);
+
+    // a point whose coordinates are named the other way round
+    immutable named = "@part\nSolid p()\n{\n    auto s = sketch();\n    s.point(y: 7, x: 3);\n    return box(1, 1, 1);\n}\n";
+    auto nv = viewOf(named);
+    auto m = movePoints(named, file, nv, [first(nv, "point")], [Vec3(30, 70)], why);
+    assert(m.canFind("s.point(y: 70, x: 30);"), m);
 }
