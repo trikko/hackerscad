@@ -22,8 +22,8 @@ private immutable string[] modules = [
     "hackerscad.lang.threading", "hackerscad.lang.value", "hackerscad.parallel", "hackerscad.render.linediff",
     "hackerscad.render.png", "hackerscad.render.raster", "hackerscad.sketch.sketch", "hackerscad.sketch.solver",
     "hackerscad.tool.annotations", "hackerscad.tool.closeup", "hackerscad.tool.codegen", "hackerscad.tool.complete",
-    "hackerscad.tool.docs", "hackerscad.tool.exporter", "hackerscad.tool.files", "hackerscad.tool.fitting",
-    "hackerscad.tool.guiclient",
+    "hackerscad.tool.docs", "hackerscad.tool.exporter", "hackerscad.tool.features", "hackerscad.tool.files",
+    "hackerscad.tool.fitting", "hackerscad.tool.guiclient",
     "hackerscad.tool.literals", "hackerscad.tool.mcp", "hackerscad.tool.runner", "hackerscad.tool.sketchcode",
 ];
 

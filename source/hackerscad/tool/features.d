@@ -453,7 +453,10 @@ ScanResult scan(const Mesh mesh, string axis, double step)
 string scanReport(string file, string part, string axis, double step)
 {
     import std.algorithm : max, sort;
-    auto sr = scan(meshOf(file, part), axis, step);
+    auto m = meshOf(file, part);
+    if (m.triangleCount == 0)
+        throw new Exception(format("'%s' has no triangles: nothing to scan", file));
+    auto sr = scan(m, axis, step);
     auto runs = sr.runs;
     immutable lo = sr.lo, hi = sr.hi, names = sr.names;
     step = sr.step;
@@ -875,4 +878,18 @@ string matchReport(string file, string a, string b, const size_t[] focus, out ub
     else if (numbered.length)
         s ~= "next: a close-up (focus) of the first entries\n";
     return s;
+}
+
+unittest
+{
+    // a file with no triangles: said, not a scan "from inf to -inf"
+    import std.algorithm : canFind;
+    import std.exception : collectExceptionMsg;
+    import std.file : remove, tempDir, write;
+    import std.path : buildPath;
+    immutable file = buildPath(tempDir, "hcad-scan-empty.stl");
+    write(file, new ubyte[84]);
+    scope (exit)
+        remove(file);
+    assert(collectExceptionMsg(scanReport(file, null, "z", 0)).canFind("no triangles"));
 }
