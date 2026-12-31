@@ -394,8 +394,9 @@ ulong codeHash(string code)
 }
 
 /// The garbage collector marks on one thread: marking in parallel spent
-/// most of its time spinning on locks, against OCCT's own threads.
-extern (C) __gshared string[] rt_options = ["gcopt=parallel:0"];
+/// most of its time spinning on locks, against OCCT's own threads. Its memory
+/// grows 64 MB at a time (as in cli/main.d: far fewer collections).
+extern (C) __gshared string[] rt_options = ["gcopt=parallel:0 minPoolSize:64"];
 
 int main(string[] args)
 {

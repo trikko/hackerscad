@@ -130,8 +130,11 @@ options:
   --json            machine-readable output (for scripts and agents)`;
 
 /// The garbage collector marks on one thread: marking in parallel spent
-/// most of its time spinning on locks, against OCCT's own threads.
-extern (C) __gshared string[] rt_options = ["gcopt=parallel:0"];
+/// most of its time spinning on locks, against OCCT's own threads. Its memory
+/// grows 64 MB at a time (taken from the system only as it is used): a pool
+/// at a time of the 1 MB it starts with, a model that fills lists set off
+/// hundreds of collections, half the time of its evaluation.
+extern (C) __gshared string[] rt_options = ["gcopt=parallel:0 minPoolSize:64"];
 
 /// The picture asked for by --from, --look-at, --size and --cut (none when
 /// neither of the first two is given).
