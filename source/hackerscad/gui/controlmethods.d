@@ -1898,7 +1898,7 @@ mixin template ControlMethods()
                 // covered: wait for it a while, then fall back on the 3D view
                 // alone, which OpenGL draws off screen
                 int tries;
-                bool attempt()
+                bool takeShot()
                 {
                     if (screenshot(file, other))
                     {
@@ -1923,6 +1923,17 @@ mixin template ControlMethods()
                         ~ "this is the 3D view alone";
                     reply(r, null);
                     return false;
+                }
+                // the later attempts run on their own timer, past whenIdle's answer to a failure
+                bool attempt()
+                {
+                    try
+                        return takeShot();
+                    catch (Exception e)
+                    {
+                        reply(JValue.init, "cannot take the screenshot: " ~ e.msg);
+                        return false;
+                    }
                 }
                 whenIdle(() {
                     if (attempt())
