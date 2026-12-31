@@ -7428,18 +7428,9 @@ private:
         if (ext != ".hcad")
             return format("hackerscad opens models written as code (.hcad files), and “%s” is not one.%s",
                 baseName(file), ext.length ? format("\n\n%s files are not supported.", ext) : "");
-        // a .hcad that is not text (a binary renamed, a broken download)
-        try
-        {
-            import std.stdio : File;
-            ubyte[4096] head;
-            auto got = File(file, "rb").rawRead(head[]);
-            if (got.canFind(0))
-                return format("“%s” is not a text file: a hackerscad model is code.", baseName(file));
-        }
-        catch (Exception e)
-            return format("“%s” cannot be read: %s", baseName(file), e.msg);
-        return null;
+        // a .hcad that is not text (a binary renamed, a broken download, an old encoding)
+        import hackerscad.tool.files : notText;
+        return notText(file);
     }
 
     /// Opens `file` if it is a model, else says why not (and for a mesh or
@@ -7574,6 +7565,9 @@ private:
 
     void load(string file)
     {
+        // read before anything changes: a file that cannot be read left the window on its path with the text of
+        // the model before, and Save wrote that over it
+        auto code = readText(file);
         agentText = null;
         path = file;
         noFile = false;
@@ -7582,7 +7576,7 @@ private:
         params.invalidate();
         firstResult = true;
         resetInterface();
-        replaceCode(readText(path));
+        replaceCode(code);
         diskTime = mtimeOf(path);
         markSaved();
         remember(path);

@@ -1,5 +1,5 @@
 /// Models' files read and written with care: a save that fails halfway
-/// leaves the file as it was.
+/// leaves the file as it was, and what is not text is refused with the reason.
 module hackerscad.tool.files;
 
 /// Writes `data` to `path` whole or not at all: into a new file next to it,
@@ -92,12 +92,37 @@ private bool replaceable(string path)
     }
 }
 
+/// Why `file` cannot be read as a model's code: it is not text, or not in
+/// UTF-8 (null when it can).
+string notText(string file)
+{
+    import std.algorithm : canFind;
+    import std.file : read;
+    import std.format : format;
+    import std.path : baseName;
+    import std.utf : UTFException, validate;
+    const(char)[] all;
+    try
+        all = cast(const(char)[]) read(file);
+    catch (Exception e)
+        return format("“%s” cannot be read: %s", baseName(file), e.msg);
+    if (all[0 .. all.length < 4096 ? $ : 4096].canFind('\0'))
+        return format("“%s” is not a text file: a hackerscad model is code.", baseName(file));
+    try
+        validate(all);
+    catch (UTFException)
+        return format("“%s” is not in UTF-8, the encoding of a hackerscad model: open it in a text editor and save it "
+            ~ "as UTF-8.", baseName(file));
+    return null;
+}
+
 unittest
 {
+    import std.algorithm : canFind;
     import std.array : array;
     import std.conv : text;
     import std.exception : assertThrown;
-    import std.file : dirEntries, exists, mkdirRecurse, readText, rmdirRecurse, SpanMode, tempDir;
+    import std.file : dirEntries, exists, mkdirRecurse, readText, rmdirRecurse, SpanMode, tempDir, write;
     import std.path : buildPath;
     import std.process : thisProcessID;
 
@@ -142,4 +167,11 @@ unittest
         }
         assert(readText(model) == "three" && dirEntries(dir, SpanMode.shallow).array.length == 2);
     }
+
+    assert(notText(model) is null);
+    write(model, cast(const(void)[]) "// caff\xE8\n");
+    assert(notText(model).canFind("UTF-8"));
+    write(model, "a\0b");
+    assert(notText(model).canFind("not a text file"));
+    assert(notText(buildPath(dir, "none.hcad")).canFind("cannot be read"));
 }
