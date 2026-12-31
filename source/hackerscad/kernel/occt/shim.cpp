@@ -220,6 +220,9 @@ struct hc_shape {
     mutable std::atomic<int> valid{-1};
     // its volume, when the operation that made it worked it out already (NaN: not known)
     double volume = std::numeric_limits<double>::quiet_NaN();
+    // the same to a relative 1e-3 (quick_volume), once a boolean's check worked it out: a solid goes from one
+    // boolean to the next, and each worked it out again for the solids it is given
+    mutable std::atomic<double> quick{std::numeric_limits<double>::quiet_NaN()};
 };
 
 static thread_local std::string g_error;
@@ -400,11 +403,18 @@ static hc_shape *transformed(const hc_shape *s, const gp_Trsf &t)
             history_new(moved);
             for (size_t i = 0; i < g_history.size(); i++)
                 g_history[i] = Origin{0, (int)i};
-            return wrap(moved);
+            hc_shape *r = wrap(moved);
+            if (r)
+                r->quick = s->quick.load();
+            return r;
         }
         BRepBuilderAPI_Transform mk(s->shape, t, true);
         history_record(mk, {&s->shape}, mk.Shape());
-        return wrap(mk.Shape());
+        hc_shape *r = wrap(mk.Shape());
+        // moved, turned or mirrored: the same volume
+        if (r && std::abs(std::abs(t.ScaleFactor()) - 1) < 1e-12)
+            r->quick = s->quick.load();
+        return r;
     });
 }
 
@@ -2070,6 +2080,15 @@ static double quick_volume(const TopoDS_Shape &s)
     return std::abs(g.Mass());
 }
 
+// The same, kept with the shape.
+static double kept_volume(const hc_shape *s)
+{
+    double v = s->quick;
+    if (std::isnan(v))
+        s->quick = v = quick_volume(s->shape);
+    return v;
+}
+
 // One face's part of a solid's volume: the volume of the cone from `apex` to the face, signed by the face's
 // orientation, to a relative 1e-3; over every face of a solid, with the same apex, they add up to its
 // volume (VolumeProperties takes an apex of its own for each shape it is given, so its volumes of single
@@ -2101,8 +2120,12 @@ static double rough_volume(const TopoDS_Shape &s)
 // and some wrong results come with none, so the volume of a solids' result
 // must be one the operation can give, or the result is refused (hc_boolean
 // then builds it again: with some fuzziness, or the other way round).
-static void check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape &a, const TopoDS_Shape &b, int op)
+// `sa` and `sb`, when given: what a and b are the shapes of, whose volumes are kept. Gives the result's volume
+// (NaN when it was not needed).
+static double check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape &a, const TopoDS_Shape &b, int op,
+                            const hc_shape *sa = nullptr, const hc_shape *sb = nullptr)
 {
+    double result = std::numeric_limits<double>::quiet_NaN();
     auto list = [](const std::vector<std::string> &names) {
         std::string r;
         for (auto &n : names)
@@ -2126,7 +2149,7 @@ static void check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape &
     // without a warning too: two threads of different pitches, one length of them only, came out
     // disjoint, their intersection and union empty, with none
     if (!solids)
-        return;
+        return result;
     // their union fits in the box round both (a little larger than they are)
     Bnd_Box bounds;
     BRepBndLib::Add(a, bounds);
@@ -2136,8 +2159,13 @@ static void check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape &
     const double box = (x1 - x0) * (y1 - y0) * (z1 - z0);
     // the volumes to 1e-3 relative first, quick enough for every boolean; one out of bounds integrated
     // again to 1e-6 (the quick ones were 3e-4 off on Windows' OpenCascade) before the result is refused
-    auto outOfBounds = [&](double (*volume)(const TopoDS_Shape &), std::string &why) {
-        const double va = volume(a), vb = volume(b), vr = volume(mk.Shape());
+    auto outOfBounds = [&](bool quick, std::string &why) {
+        auto volume = [&](const TopoDS_Shape &s, const hc_shape *known) {
+            return !quick ? solid_volume(s) : known ? kept_volume(known) : quick_volume(s);
+        };
+        const double va = volume(a, sa), vb = volume(b, sb), vr = volume(mk.Shape(), nullptr);
+        if (quick)
+            result = vr;
         // with no warning only a gross mistake is looked for (a solid left out, the threads were 0.45% off):
         // a right union came out 1e-4 over the sum of the two, its surfaces made again
         const double tol = (warnings.empty() ? 1e-3 : 1e-4) * (va + vb) + 1e-3;
@@ -2151,10 +2179,11 @@ static void check_boolean(BRepAlgoAPI_BooleanOperation &mk, const TopoDS_Shape &
         return vr < lo - tol || vr > hi + tol;
     };
     std::string why;
-    if (outOfBounds(quick_volume, why) && outOfBounds(solid_volume, why))
+    if (outOfBounds(true, why) && outOfBounds(false, why))
         throw Standard_Failure(("the boolean operation gave a wrong result (" + why +
                                 (warnings.empty() ? std::string() : "; OpenCascade warns: " + list(warnings)) +
                                 ")").c_str());
+    return result;
 }
 
 hc_shape *hc_boolean_merged(const hc_shape *a, const hc_shape *b, int op)
@@ -2236,8 +2265,11 @@ hc_shape *hc_boolean(const hc_shape *a, const hc_shape *b, int op)
             if (fuzzy > 0)
                 mk.SetFuzzyValue(fuzzy);
             mk.Build();
-            check_boolean(mk, a->shape, tool, op);
-            return run(std::move(mk));
+            const double volume = check_boolean(mk, a->shape, tool, op, flat ? nullptr : a, flat ? nullptr : b);
+            hc_shape *r = run(std::move(mk));
+            if (r)
+                r->quick = volume;
+            return r;
         };
         auto make = [&](double fuzzy, bool swap = false) -> hc_shape * {
             switch (op) {
