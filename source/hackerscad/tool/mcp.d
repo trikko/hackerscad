@@ -202,6 +202,9 @@ private void restart(string line, Worker worker)
 
 private shared int guiCalls;    // GUI tool calls still running in the background
 
+/// Whether `msg` is a message this server can look at: an object whose method, if any, is a string.
+private bool isRequest(JValue msg) => msg.isObject && (!msg.has("method") || msg["method"].isString);
+
 private void process(string line, Worker worker)
 {
     {
@@ -213,6 +216,12 @@ private void process(string line, Worker worker)
         catch (JSONException)
         {
             send(errorResponse(JValue(null), -32700, "parse error"));
+            return;
+        }
+        // a method that is no string (or a message that is no object) has no meaning, and ended the server
+        if (!isRequest(msg))
+        {
+            send(errorResponse(msg.isObject && msg.has("id") ? msg["id"] : JValue(null), -32600, "invalid request"));
             return;
         }
         immutable method = msg.has("method") && msg["method"].isString ? msg["method"].get!string : "";
@@ -1977,6 +1986,13 @@ string randomName()
 {
     import std.random : uniform;
     return format("%08x", uniform!uint);
+}
+
+unittest
+{
+    assert(isRequest(parseJSONComplete(`{"method": "ping", "id": 1}`)) && isRequest(parseJSONComplete(`{"id": 1}`)));
+    assert(!isRequest(parseJSONComplete(`{"method": 5, "id": 1}`)) && !isRequest(parseJSONComplete(`[1]`))
+        && !isRequest(parseJSONComplete(`7`)));
 }
 
 unittest
