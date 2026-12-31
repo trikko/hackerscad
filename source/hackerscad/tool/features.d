@@ -9,14 +9,15 @@ import djson;
 import std.path : extension;
 import std.string : toLower;
 
+import hackerscad.kernel.cache : CachingKernel;
 import hackerscad.geom.mesh;
 import hackerscad.geom.meshfeatures;
 import hackerscad.geom.vec;
 
 /// The triangles of `file`: a mesh (.stl, .obj, .ply, .3mf, .glb, .gltf), a STEP file, or a
 /// model (.hcad: its part `part`, or all of them). Throws with a message
-/// for the user.
-Mesh meshOf(string file, string part = null)
+/// for the user. `cache`: a long-lived server's, so that a model it has evaluated is not built again.
+Mesh meshOf(string file, string part = null, CachingKernel cache = null)
 {
     import hackerscad.io.meshread;
     if (!exists(file))
@@ -46,6 +47,7 @@ Mesh meshOf(string file, string part = null)
             import hackerscad.tool.runner : evaluateModel, RunOptions;
             RunOptions o;
             o.path = file;
+            o.cache = cache;
             auto run = evaluateModel(o);
             if (!run.ok)
                 throw new Exception(run.renderedDiagnostics());
@@ -67,6 +69,14 @@ Mesh meshOf(string file, string part = null)
     default:
         throw new Exception(format("cannot read '%s': use .stl, .obj, .ply, .3mf, .glb, .gltf, .step or .hcad", ext));
     }
+}
+
+/// The kernel to read two parts of one model with: `cache`, or without one a new one, so that the model is
+/// evaluated once for the two.
+private CachingKernel forBoth(CachingKernel cache)
+{
+    import hackerscad.kernel.occt.backend : OcctKernel;
+    return cache !is null ? cache : new CachingKernel(new OcctKernel);
 }
 
 private JValue v3(Vec3 v) => toJSON([plausible(v.x), plausible(v.y), plausible(v.z)]);
@@ -168,7 +178,7 @@ JValue featuresJson(const Analysis a)
 /// ([u0, v0, u1, v1] in those axes) keeps only the outlines that lie inside
 /// it: a lettering, a pocket, without the outline of the whole part.
 string sectionReport(string file, string part, string plane, double at, const double[] region = null,
-    bool withSketch = true)
+    bool withSketch = true, CachingKernel cache = null)
 {
     import std.algorithm : sort, max;
     import std.math : abs;
@@ -183,7 +193,7 @@ string sectionReport(string file, string part, string plane, double at, const do
     default: throw new Exception("the plane is xy, xz or yz");
     }
     n = u.cross(v);
-    auto m = meshOf(file, part).welded(1e-5);
+    auto m = meshOf(file, part, cache).welded(1e-5);
     auto loops = slice(m, n, along, u, v);
     if (loops.length == 0)
         throw new Exception(format("the plane %s at %g mm does not cut the part", plane, at));
@@ -455,10 +465,10 @@ ScanResult scan(const Mesh mesh, string axis, double step)
 /// shape and where it starts and ends, found to a hundredth of a mm) and
 /// the outside outline's changes, to see a part as the operations it was
 /// made with.
-string scanReport(string file, string part, string axis, double step)
+string scanReport(string file, string part, string axis, double step, CachingKernel cache = null)
 {
     import std.algorithm : max, sort;
-    auto m = meshOf(file, part);
+    auto m = meshOf(file, part, cache);
     if (m.triangleCount == 0)
         throw new Exception(format("'%s' has no triangles: nothing to scan", file));
     auto sr = scan(m, axis, step);
@@ -502,7 +512,7 @@ string scanReport(string file, string part, string axis, double step)
 /// the original (`b`) in thick grey, the copy (`a`) in thin orange, with
 /// both outlines as text. The picture is a PNG.
 ubyte[] sectionOverlay(string file, string a, string b, string plane, double at, out string text,
-    const double[] region = null)
+    const double[] region = null, CachingKernel cache = null)
 {
     import std.algorithm : max, min;
     import hackerscad.geom.outlinefit;
@@ -518,8 +528,9 @@ ubyte[] sectionOverlay(string file, string a, string b, string plane, double at,
     default: throw new Exception("the plane is xy, xz or yz");
     }
     auto n = u.cross(v);
-    auto la = slice(meshOf(file, a).welded(1e-5), n, along, u, v);
-    auto lb = slice(meshOf(file, b).welded(1e-5), n, along, u, v);
+    cache = forBoth(cache);
+    auto la = slice(meshOf(file, a, cache).welded(1e-5), n, along, u, v);
+    auto lb = slice(meshOf(file, b, cache).welded(1e-5), n, along, u, v);
     if (la.length == 0 && lb.length == 0)
         throw new Exception(format("the plane %s at %g mm cuts neither part", plane, at));
     double x0 = double.infinity, y0 = double.infinity, x1 = -double.infinity, y1 = -double.infinity;
@@ -579,7 +590,7 @@ ubyte[] sectionOverlay(string file, string a, string b, string plane, double at,
 /// The outline of the part's shadow on a plane (seen along its normal), as
 /// lines, arcs and circles with their sizes and as a sketch: for parts made
 /// by extruding an outline.
-string projectionReport(string file, string part, string plane, bool withSketch = true)
+string projectionReport(string file, string part, string plane, bool withSketch = true, CachingKernel cache = null)
 {
     import std.algorithm : max;
     import std.math : abs;
@@ -594,7 +605,7 @@ string projectionReport(string file, string part, string plane, bool withSketch 
     }
     // drawn on a fine grid and traced: the union of the projections of a mesh's thousands of faces
     // leaves slivers where neighbouring facets do not meet exactly
-    auto m = meshOf(file, part);
+    auto m = meshOf(file, part, cache);
     double extent = 1;
     foreach (i; 0 .. m.vertexCount)
         extent = max(extent, abs(m.vertex(i).dot(u)), abs(m.vertex(i).dot(v)));
@@ -625,13 +636,15 @@ string matchReport(string file, string a, string b)
 
 /// As above; `focus` (entry numbers of the report) gives `picture`, a
 /// close-up of each.
-string matchReport(string file, string a, string b, const size_t[] focus, out ubyte[] picture)
+string matchReport(string file, string a, string b, const size_t[] focus, out ubyte[] picture,
+    CachingKernel cache = null)
 {
     import std.algorithm : max, min;
     import std.math : abs, PI;
     import hackerscad.geom.meshfeatures;
     import hackerscad.geom.outlinefit : Shape;
-    auto ma = meshOf(file, a), mb = meshOf(file, b);
+    cache = forBoth(cache);
+    auto ma = meshOf(file, a, cache), mb = meshOf(file, b, cache);
     auto fa = analyse(ma).features, fb = analyse(mb).features;
     string mm(double x)
     {

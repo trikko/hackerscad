@@ -1538,7 +1538,7 @@ JValue callTool(string name, JValue args)
             import hackerscad.geom.meshfeatures : analyse, report;
             try
             {
-                auto a = analyse(meshOf(arg("path"), arg("part")));
+                auto a = analyse(meshOf(arg("path"), arg("part"), serverKernel()));
                 if (auto js = args.getPtr("json"))
                     if (js.safe!bool.or(false))
                     {
@@ -1595,7 +1595,7 @@ JValue callTool(string name, JValue args)
         {
             import hackerscad.tool.literals : literalsReport;
             try
-                text(literalsReport(arg("path"), arg("original")));
+                text(literalsReport(arg("path"), arg("original"), serverKernel()));
             catch (Exception e)
             {
                 isError = true;
@@ -1619,19 +1619,19 @@ JValue callTool(string name, JValue args)
                 if (arg("compare").length)
                 {
                     string t;
-                    auto png = sectionOverlay(arg("path"), arg("part"), arg("compare"), arg("plane"), level, t, region);
+                    auto png = sectionOverlay(arg("path"), arg("part"), arg("compare"), arg("plane"), level, t, region, serverKernel());
                     text(t);
                     image(png);
                 }
                 else if (auto pr = args.getPtr("projection"))
                 {
                     if (pr.safe!bool.or(false))
-                        text(projectionReport(arg("path"), arg("part"), arg("plane"), withSketch));
+                        text(projectionReport(arg("path"), arg("part"), arg("plane"), withSketch, serverKernel()));
                     else
-                        text(sectionReport(arg("path"), arg("part"), arg("plane"), level, region, withSketch));
+                        text(sectionReport(arg("path"), arg("part"), arg("plane"), level, region, withSketch, serverKernel()));
                 }
                 else
-                    text(sectionReport(arg("path"), arg("part"), arg("plane"), level, region, withSketch));
+                    text(sectionReport(arg("path"), arg("part"), arg("plane"), level, region, withSketch, serverKernel()));
             }
             catch (Exception e)
             {
@@ -1695,7 +1695,7 @@ JValue callTool(string name, JValue args)
             {
                 auto st = args.getPtr("step");
                 text(scanReport(arg("path"), arg("part"), arg("axis"),
-                    st is null ? 0 : st.get!double));
+                    st is null ? 0 : st.get!double, serverKernel()));
             }
             catch (Exception e)
             {
@@ -1767,7 +1767,7 @@ JValue callTool(string name, JValue args)
                     foreach (v; ps.get!JArray.elements)
                         names ~= v.get!string;
                 auto ev = args.getPtr("evaluations");
-                text(fit(arg("path"), arg("a"), arg("b"), names, ev is null ? 60 : cast(int) ev.get!long));
+                text(fit(arg("path"), arg("a"), arg("b"), names, ev is null ? 60 : cast(int) ev.get!long, null, serverKernel()));
             }
             catch (Exception e)
             {
@@ -1782,7 +1782,7 @@ JValue callTool(string name, JValue args)
             try
             {
                 ubyte[] png;
-                text(matchReport(arg("path"), arg("a"), arg("b"), focus(), png));
+                text(matchReport(arg("path"), arg("a"), arg("b"), focus(), png, serverKernel()));
                 if (png.length)
                     image(png);
             }
@@ -1935,12 +1935,17 @@ enum cheatsheetPointer = "This lists the functions only, one line each. The rule
 // the server is long-lived: agents iterating on a model reuse unchanged geometry
 CachingKernel sharedCache;
 
+CachingKernel serverKernel()
+{
+    if (sharedCache is null)
+        sharedCache = new CachingKernel(new OcctKernel);
+    return sharedCache;
+}
+
 RunOptions options(JValue args)
 {
     RunOptions o;
-    if (sharedCache is null)
-        sharedCache = new CachingKernel(new OcctKernel);
-    o.cache = sharedCache;
+    o.cache = serverKernel();
     if (!args.isObject)
         return o;
     if (auto p = args.getPtr("path")) o.path = p.get!string;
@@ -2249,4 +2254,16 @@ unittest
         && review.canFind("both surfaces are 95% or more"), review);
     immutable match = call("hcad_match", pair);
     assert(match.canFind("not in the copy (0,") && match.canFind("in both, different (0,"), match);
+
+    // the tools that read a part's mesh use the model the server has evaluated: what it is made of is found, not
+    // built again (a measure or two may have been dropped since)
+    foreach (tool; ["hcad_features", "hcad_scan", "hcad_section"])
+    {
+        enum more = `, "part": "copy", "axis": "z", "plane": "xy", "at": 5`;
+        call(tool, more);
+        sharedCache.hits = 0;
+        call(tool, more);
+        assert(sharedCache.hits > 0 && sharedCache.misses <= 3, format("%s: %d found, %d made", tool, sharedCache.hits,
+            sharedCache.misses));
+    }
 }

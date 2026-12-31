@@ -10,6 +10,7 @@ import std.file : readText;
 import std.format : format;
 import std.math : abs;
 
+import hackerscad.kernel.cache : CachingKernel;
 import hackerscad.lang.lexer;
 
 /// One number of the model and where it is written.
@@ -76,7 +77,7 @@ string[] meaning(double v, const double[] sizes, const bool[] signed, const stri
 /// The report: each repeated number with its lines and, when `original` is
 /// given (a mesh file, or a part of the model), the sizes of the original it
 /// matches.
-string literalsReport(string file, string original = null)
+string literalsReport(string file, string original = null, CachingKernel cache = null)
 {
     import std.path : extension;
     import std.uni : toLower;
@@ -89,7 +90,8 @@ string literalsReport(string file, string original = null)
         import hackerscad.geom.meshfeatures : analyse, Surface, plausible;
         import hackerscad.tool.features : meshOf;
         immutable ext = original.extension.toLower;
-        auto mesh = [".stl", ".obj", ".ply", ".3mf", ".glb", ".gltf", ".step", ".stp"].canFind(ext) ? meshOf(original) : meshOf(file, original);
+        auto mesh = [".stl", ".obj", ".ply", ".3mf", ".glb", ".gltf", ".step", ".stp"].canFind(ext) ? meshOf(original)
+            : meshOf(file, original, cache);
         void add(double v, string what, bool place = false)
         {
             sizes ~= place ? plausible(v) : plausible(abs(v));

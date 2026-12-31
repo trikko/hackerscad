@@ -19,11 +19,13 @@ import hackerscad.tool.runner;
 /// Tunes `params` of the model `file` so that part `a` matches part `b`;
 /// `evaluations` at most. A report of the values found and how much closer
 /// they bring the copy.
-string fit(string file, string a, string b, string[] params, int evaluations, void delegate(string) progress = null)
+string fit(string file, string a, string b, string[] params, int evaluations, void delegate(string) progress = null,
+    CachingKernel cache = null)
 {
     if (params.length == 0)
         throw new Exception("name the @param lengths to tune: --param name (several times)");
-    auto cache = new CachingKernel(new OcctKernel);
+    if (cache is null)
+        cache = new CachingKernel(new OcctKernel);
     RunOptions base;
     base.path = file;
     base.cache = cache;
