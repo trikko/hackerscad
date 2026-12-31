@@ -2400,6 +2400,9 @@ private:
             o.trace = last.trace;
         if (o.functions.length == 0)
             o.functions = last.functions;
+        // the right-click menu is about a part, a face or an edge of the old model, by its number
+        if (o.ok && contextPopover !is null && contextPopover.getVisible())
+            contextPopover.popdown();
         // the selection, to find again on the new parts
         auto selBefore = viewport.selection();
         auto partsBefore = last.parts;
