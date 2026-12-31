@@ -245,6 +245,10 @@ private struct Returned
     size_t first, last;   /// its first token, and the ';' after it
     bool operators;       /// a top-level operator in it (a - b)
     size_t start, end;    /// its text, trailing spaces left out
+    size_t code;          /// where its last token ends: from here to `end` there are only comments
+
+    /// What a comment before the ';' says, to write after it: a ';' after a `//` would be in the comment.
+    string note;
 }
 
 private Returned returned(string source, string file, string part)
@@ -298,7 +302,34 @@ private Returned returned(string source, string file, string part)
     r.last = last;
     r.start = offsetOf(source, toks[first].span);
     r.end = r.start + trimRight(source[r.start .. offsetOf(source, toks[last].span)]).length;
+    r.code = tokenEnd(source, toks[last - 1]);
+    r.note = source[r.code .. r.end];
     return r;
+}
+
+/// Where the statement starting at `at` (a function's return) is written over, or others put before it: from
+/// the start of its line, at its indentation; when code comes before it on that line (`Solid p() { return …; }`)
+/// from after that code, on a new line (`lead`) one level in from the line when the function opens on it.
+private struct Place
+{
+    size_t from;
+    string lead, indent;
+}
+
+private Place placeOf(string source, FuncDecl fn, size_t at)
+{
+    size_t lineStart = at;
+    while (lineStart > 0 && source[lineStart - 1] != '\n')
+        lineStart--;
+    size_t text = lineStart;
+    while (source[text] == ' ' || source[text] == '\t')
+        text++;
+    if (text == at)
+        return Place(lineStart, "", source[lineStart .. at]);
+    size_t from = at;
+    while (source[from - 1] == ' ' || source[from - 1] == '\t')
+        from--;
+    return Place(from, "\n", source[lineStart .. text] ~ (offsetOf(source, fn.nameSpan) >= lineStart ? "    " : ""));
 }
 
 /// Appends `call` (".fillet(…)") to the value returned by the @part function
@@ -312,8 +343,8 @@ Edit appendToPart(string source, string file, string part, string call, string p
     immutable start = offsetOf(source, toks[first].span);
     immutable end = offsetOf(source, toks[last].span);
     auto expr = trimRight(source[start .. end]);
-    // a.b - c.fillet() would only round c: wrap expressions with operators
-    auto body = operators ? "(" ~ expr ~ ")" : expr;
+    // a.b - c.fillet() would only round c: wrap expressions with operators (the ')' before a comment at the end)
+    auto body = operators ? "(" ~ source[start .. r.code] ~ ")" ~ r.note : expr;
     // one call per line, starting with the dot, indented like the chain
     // already there (or one level deeper than the statement)
     size_t lineStart = start;
@@ -934,11 +965,10 @@ string pieceStatement(string source, string file, string part, size_t index, boo
     out size_t rhsStart, out size_t rhsEnd, out bool operators)
 {
     import std.regex : matchFirst, regex;
-    import std.string : strip;
     auto r = returned(source, file, part);
     auto fn = r.fn;
     auto toks = r.toks;
-    immutable expr = source[r.start .. r.end].strip;
+    immutable expr = source[r.start .. r.code];
     immutable from = tokenAt(toks, fn.nameSpan);
     // the list is in a variable of the body, returned as it is (a Solid is made into pieces first)
     string var;
@@ -965,16 +995,14 @@ string pieceStatement(string source, string file, string part, size_t index, boo
             size_t cut = offsetOf(source, toks[arrow].span);
             while (cut > 0 && (source[cut - 1] == ' ' || source[cut - 1] == '\t' || source[cut - 1] == '\n'))
                 cut--;
-            after = source[0 .. cut] ~ format("\n{\n    auto %s = %s;\n    return %s;\n}", name, list, name) ~ source[semi .. $];
+            after = source[0 .. cut] ~ format("\n{\n    auto %s = %s;%s\n    return %s;\n}", name, list, r.note, name)
+                ~ source[semi .. $];
         }
         else
         {
-            immutable ret = offsetOf(source, toks[r.first - 1].span);   // the 'return'
-            size_t lineStart = ret;
-            while (lineStart > 0 && source[lineStart - 1] != '\n')
-                lineStart--;
-            immutable indent = source[lineStart .. ret];
-            after = source[0 .. ret] ~ format("auto %s = %s;\n%sreturn %s;", name, list, indent, name) ~ source[semi .. $];
+            immutable p = placeOf(source, fn, offsetOf(source, toks[r.first - 1].span));   // the 'return'
+            after = source[0 .. p.from] ~ p.lead ~ p.indent ~ format("auto %s = %s;%s\n%sreturn %s;", name, list, r.note,
+                p.indent, name) ~ source[semi .. $];
         }
         // a Solid split into pieces returns a list now
         if (fromSolid && fn.returnType !is null && fn.returnType.name == "Solid" && !fn.returnType.isArray)
@@ -1007,15 +1035,13 @@ string pieceStatement(string source, string file, string part, size_t index, boo
                     operators = true;
             }
             rhsStart = offsetOf(source, toks[j + 5].span);
-            rhsEnd = rhsStart + trimRight(source[rhsStart .. offsetOf(source, toks[k].span)]).length;
+            rhsEnd = tokenEnd(source, toks[k - 1]);
             return source;
         }
     immutable ret = offsetOf(source, toks[r.first - 1].span);
-    size_t lineStart = ret;
-    while (lineStart > 0 && source[lineStart - 1] != '\n')
-        lineStart--;
-    immutable indent = source[lineStart .. ret];
-    auto after = source[0 .. lineStart] ~ format("%s%s[%d] = %s[%d];\n", indent, var, index, var, index) ~ source[lineStart .. $];
+    immutable p = placeOf(source, fn, ret);
+    auto after = source[0 .. p.from] ~ p.lead ~ format("%s%s[%d] = %s[%d];\n", p.indent, var, index, var, index)
+        ~ p.indent ~ source[ret .. $];
     return pieceStatement(after, file, part, index, false, rhsStart, rhsEnd, operators);
 }
 
@@ -1198,11 +1224,10 @@ Edit appendToPiece(string source, string file, string part, size_t index, bool f
 Edit sketchOnFace(string source, string file, string part, string faces)
 {
     import std.regex : matchFirst, regex;
-    import std.string : strip;
     auto r = returned(source, file, part);
     auto fn = r.fn;
     auto toks = r.toks;
-    immutable expr = source[r.start .. r.end].strip;
+    immutable expr = source[r.start .. r.code];
     bool[string] used;
     foreach (t; toks[tokenAt(toks, fn.nameSpan) .. $])
         if (t.kind == Tok.ident)
@@ -1220,10 +1245,10 @@ Edit sketchOnFace(string source, string file, string part, string faces)
     immutable body = plain ? expr : unique("body");
     immutable sk = unique("s");
     // an empty line above the comment, as in the examples
-    string[] lines = plain ? [""] : [format("auto %s = %s;", body, expr), ""];
+    string[] lines = plain ? [""] : [format("auto %s = %s;%s", body, expr, r.note), ""];
     lines ~= ["// drawn on the face: its edges are references (" ~ sk ~ ".edges)",
         format("auto %s = %s.sketch(%s);", sk, body, faces), "",
-        format("return %s;", body)];
+        format("return %s;", body) ~ (plain ? r.note : "")];
     immutable sketchLine = lines.length - 3;
     immutable semi = offsetOf(source, toks[r.last].span) + 1;
     Edit e;
@@ -1241,13 +1266,11 @@ Edit sketchOnFace(string source, string file, string part, string faces)
     }
     else
     {
-        immutable ret = offsetOf(source, toks[r.first - 1].span);   // the 'return'
-        size_t lineStart = ret;
-        while (lineStart > 0 && source[lineStart - 1] != '\n')
-            lineStart--;
-        indent = source[lineStart .. ret];
-        e.offset = lineStart;
-        e.length = semi - lineStart;
+        immutable p = placeOf(source, fn, offsetOf(source, toks[r.first - 1].span));   // the 'return'
+        indent = p.indent;
+        e.offset = p.from;
+        e.length = semi - p.from;
+        e.text = p.lead;
     }
     foreach (k, l; lines)
     {
@@ -1288,7 +1311,6 @@ unittest
 Edit sketchOnPlane(string source, string file, string part, string plane)
 {
     import std.algorithm : canFind;
-    import std.string : strip;
     bool[string] used;
     foreach (t; lex(source, file))
         if (t.kind == Tok.ident)
@@ -1321,9 +1343,10 @@ Edit sketchOnPlane(string source, string file, string part, string plane)
     auto r = returned(source, file, part);
     auto fn = r.fn;
     auto toks = r.toks;
-    immutable expr = source[r.start .. r.end].strip;
+    immutable expr = source[r.start .. r.code];
     immutable sk = unique("s");
-    string[] lines = ["// drawn on " ~ plane, format("auto %s = sketch(%s);", sk, plane), "", format("return %s;", expr)];
+    string[] lines = ["// drawn on " ~ plane, format("auto %s = sketch(%s);", sk, plane), "",
+        format("return %s;%s", expr, r.note)];
     immutable sketchLine = 1;
     immutable semi = offsetOf(source, toks[r.last].span) + 1;
     string indent;
@@ -1339,19 +1362,17 @@ Edit sketchOnPlane(string source, string file, string part, string plane)
     }
     else
     {
-        immutable ret = offsetOf(source, toks[r.first - 1].span);
-        size_t lineStart = ret;
-        while (lineStart > 0 && source[lineStart - 1] != '\n')
-            lineStart--;
-        indent = source[lineStart .. ret];
-        e.offset = lineStart;
-        e.length = semi - lineStart;
+        immutable p = placeOf(source, fn, offsetOf(source, toks[r.first - 1].span));
+        indent = p.indent;
+        e.offset = p.from;
+        e.length = semi - p.from;
+        e.text = p.lead;
         // an empty line above the comment, unless the block starts there
-        size_t before = lineStart;
+        size_t before = p.from;
         while (before > 0 && (source[before - 1] == '\n' || source[before - 1] == ' ' || source[before - 1] == '\t'))
             before--;
-        if (before > 0 && source[before - 1] != '{' && !source[before .. lineStart].canFind("\n\n"))
-            e.text = "\n";
+        if (before > 0 && source[before - 1] != '{' && !source[before .. p.from].canFind("\n\n"))
+            e.text ~= "\n";
     }
     foreach (k, l; lines)
     {
@@ -1397,7 +1418,7 @@ Edit planeVariable(string source, string file, string part, string expr, string 
 {
     import std.algorithm : canFind, countUntil;
     import std.regex : matchFirst, regex;
-    import std.string : replace, strip;
+    import std.string : replace;
     bool[string] used;
     foreach (t; lex(source, file))
         if (t.kind == Tok.ident)
@@ -1444,15 +1465,16 @@ Edit planeVariable(string source, string file, string part, string expr, string 
     auto r = returned(source, file, part);
     auto fn = r.fn;
     auto toks = r.toks;
-    immutable returnedExpr = source[r.start .. r.end].strip;
+    immutable returnedExpr = source[r.start .. r.code];
     immutable needBody = expr.canFind("%BODY%");
     immutable plain = fn.exprBody is null && !returnedExpr.matchFirst(regex(`^[A-Za-z_]\w*$`)).empty;
     immutable body = !needBody || plain ? returnedExpr : unique("body");
     string[] lines;
     if (needBody && !plain)
-        lines ~= [format("auto %s = %s;", body, returnedExpr), ""];
+        lines ~= [format("auto %s = %s;%s", body, returnedExpr, r.note), ""];
     immutable planeLine = lines.length;
-    lines ~= [format("auto %s = %s;", name, expr.replace("%BODY%", body)), "", format("return %s;", body)];
+    lines ~= [format("auto %s = %s;", name, expr.replace("%BODY%", body)), "",
+        format("return %s;", body) ~ (needBody && !plain ? "" : r.note)];
     immutable semi = offsetOf(source, toks[r.last].span) + 1;
     string indent;
     if (fn.exprBody !is null)
@@ -1467,13 +1489,11 @@ Edit planeVariable(string source, string file, string part, string expr, string 
     }
     else
     {
-        immutable ret = offsetOf(source, toks[r.first - 1].span);
-        size_t lineStart = ret;
-        while (lineStart > 0 && source[lineStart - 1] != '\n')
-            lineStart--;
-        indent = source[lineStart .. ret];
-        e.offset = lineStart;
-        e.length = semi - lineStart;
+        immutable p = placeOf(source, fn, offsetOf(source, toks[r.first - 1].span));
+        indent = p.indent;
+        e.offset = p.from;
+        e.length = semi - p.from;
+        e.text = p.lead;
     }
     foreach (k, l; lines)
     {
@@ -1898,8 +1918,6 @@ string argumentText(string source, string file, uint line, uint col)
 /// Byte offset of a 1-based line/column (columns count characters).
 size_t offsetOf(string source, Span s)
 {
-    import hackerscad.lang.lexer : continuesChar;
-
     size_t o;
     uint l = 1;
     while (l < s.line && o < source.length)
@@ -1927,6 +1945,38 @@ void lineIndex(string source, size_t offset, out int line, out int index)
             lineStart = i + 1;
         }
     index = cast(int)(offset - lineStart);
+}
+
+/// Where a line of its own goes after a statement ending at `at` (after its ';'): at the end of the line, when
+/// only spaces and comments are left on it; else right there, before the code (or a comment over more lines).
+size_t statementEnd(string source, size_t at)
+{
+    import std.string : indexOf;
+    size_t o = at;
+    while (o < source.length && source[o] != '\n')
+    {
+        auto rest = source[o .. $];
+        immutable eol = rest.indexOf('\n') < 0 ? rest.length : rest.indexOf('\n');
+        if (rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\r')
+            o++;
+        else if (eol >= 2 && rest[0 .. 2] == "//")
+            o += eol;
+        else if (eol >= 4 && rest[0 .. 2] == "/*" && rest[2 .. eol].indexOf("*/") >= 0)
+            o += 2 + rest[2 .. eol].indexOf("*/") + 2;
+        else
+            return at;
+    }
+    return o;
+}
+
+/// The byte offset just after a token (its span counts characters).
+private size_t tokenEnd(string source, Token t)
+{
+    size_t o = offsetOf(source, t.span);
+    foreach (_; 0 .. t.span.length)
+        for (o++; o < source.length && continuesChar(source[o]);)
+            o++;
+    return o;
 }
 
 private size_t tokenAt(Token[] toks, Span s)
@@ -2506,4 +2556,60 @@ unittest
     catch (CodegenException)
         threw = true;
     assert(threw);
+}
+
+unittest
+{
+    // a part written on one line: what is added goes inside its braces, each statement on a line of its own
+    auto src = "@part Solid p() { return box(9, 9, 9); }\n";
+    auto a = sketchOnFace(src, "m.hcad", "p", "faces.top").apply(src);
+    assert(a == "@part Solid p() {\n    auto body = box(9, 9, 9);\n\n    // drawn on the face: its edges are references "
+        ~ "(s.edges)\n    auto s = body.sketch(faces.top);\n\n    return body; }\n", a);
+    a = sketchOnPlane(src, "m.hcad", "p", "XY").apply(src);
+    assert(a == "@part Solid p() {\n    // drawn on XY\n    auto s = sketch(XY);\n\n    return box(9, 9, 9); }\n", a);
+    a = planeVariable(src, "m.hcad", "p", "%BODY%.plane(faces.top)", null).apply(src);
+    assert(a == "@part Solid p() {\n    auto body = box(9, 9, 9);\n\n    auto plane1 = body.plane(faces.top);\n\n"
+        ~ "    return body; }\n", a);
+    // after another statement on the return's line
+    auto two = "@part Solid p()\n{\n    auto b = box(9, 9, 9); return b;\n}\n";
+    a = sketchOnPlane(two, "m.hcad", "p", "XY").apply(two);
+    assert(a == "@part Solid p()\n{\n    auto b = box(9, 9, 9);\n\n    // drawn on XY\n    auto s = sketch(XY);\n\n"
+        ~ "    return b;\n}\n", a);
+    // pieces: made here, or in a variable already
+    auto cut = "@parts Solid[] p() { return box(9, 9, 9).split(XY); }\n";
+    a = transformPiece(cut, "m.hcad", "p", 1, false, "move", Vec3(5, 0, 0)).apply(cut);
+    assert(a == "@parts Solid[] p() {\n    auto pieces = box(9, 9, 9).split(XY);\n    pieces[1] = pieces[1].move(x: 5.mm);\n"
+        ~ "    return pieces; }\n", a);
+    auto had = "@parts Solid[] p() { auto q = box(9, 9, 9).split(XY); return q; }\n";
+    a = transformPiece(had, "m.hcad", "p", 1, false, "move", Vec3(5, 0, 0)).apply(had);
+    assert(a == "@parts Solid[] p() { auto q = box(9, 9, 9).split(XY);\n    q[1] = q[1].move(x: 5.mm);\n    return q; }\n", a);
+}
+
+unittest
+{
+    // a comment between the returned expression and its ';' keeps nothing of what is added
+    import std.array : replace;
+    auto src = "@part\nSolid p()\n{\n    return box(9, 9, 9)\n        - box(1, 1, 1) // the hole\n        ;\n}\n";
+    auto a = appendToPart(src, "m.hcad", "p", ".x()").apply(src);
+    assert(a.canFind("    return (box(9, 9, 9)\n        - box(1, 1, 1)) // the hole\n        .x()\n        ;\n"), a);
+    a = sketchOnFace(src, "m.hcad", "p", "faces.top").apply(src);
+    assert(a.canFind("        - box(1, 1, 1); // the hole\n\n") && a.canFind("    return body;\n}"), a);
+    a = sketchOnPlane(src, "m.hcad", "p", "XY").apply(src);
+    assert(a.canFind("        - box(1, 1, 1); // the hole\n}"), a);
+    a = planeVariable(src, "m.hcad", "p", "%BODY%.plane(faces.top)", null).apply(src);
+    assert(a.canFind("        - box(1, 1, 1); // the hole\n\n"), a);
+    auto arrow = "@part\nSolid p() => box(9, 9, 9) - box(1, 1, 1) // the hole\n    ;\n";
+    a = appendToPart(arrow, "m.hcad", "p", ".x()").apply(arrow);
+    assert(a.canFind("return (box(9, 9, 9) - box(1, 1, 1)) // the hole\n        .x();\n}"), a);
+    // a piece's statement, and the list it comes from; a string that is not ASCII counts by its bytes
+    auto cut = "@parts\nSolid[] p() => box(9, 9, 9).split(XY).named(\"è\") // two\n    ;\n";
+    a = transformPiece(cut, "m.hcad", "p", 1, false, "move", Vec3(5, 0, 0)).apply(cut);
+    assert(a.canFind("    auto pieces = box(9, 9, 9).split(XY).named(\"è\"); // two\n    pieces[1] = pieces[1].move(x: 5.mm);\n"), a);
+    auto b = a.replace("move(x: 5.mm);", "move(x: 5.mm) // aside\n        ;");
+    a = appendToPiece(b, "m.hcad", "p", 1, false, ".x()").apply(b);
+    assert(a.canFind("pieces[1] = pieces[1].move(x: 5.mm).x() // aside\n        ;"), a);
+    // without operators the comment stays where it was, as before
+    auto chain = "@part\nSolid p()\n{\n    return box(9, 9, 9)\n        .y() // turned\n        ;\n}\n";
+    a = appendToPart(chain, "m.hcad", "p", ".x()").apply(chain);
+    assert(a.canFind("        .y() // turned\n        .x()\n        ;\n"), a);
 }
