@@ -7673,3 +7673,12 @@ unittest
         expectErr(code ~ ";", Code.arity);
     expectOut("writeln([1, 2].fold((a, b) => a + b, 10), [1, 2].sum(10), [1, 2].join(3), min(3, 2, 1), max([1, 2]));", "131313212");
 }
+
+unittest
+{
+    // a colour's channel out of its range ran into the others
+    foreach (c; ["300, 0, 0", "-1, 0, 0", "0, 256, 0", "0, 0, 1e9", "-1"])
+        expectErr("auto c = rgb(" ~ c ~ ");", Code.type);
+    expectOut("writeln(rgb(255, 128, 0) == 0xFF8000, rgb(0xFF8000) == 0xFF8000, "
+        ~ "rgb(rgb(1, 2, 3, alpha: 0.5), alpha: 1) == rgb(1, 2, 3));", "truetruetrue");
+}

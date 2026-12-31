@@ -580,8 +580,17 @@ void installPrelude(Interp it, Env env)
     def("rgb", (ref CallArgs a) {
         // rgb(r, g, b) with 0…255 channels, rgb(r, g, b, alpha: 0.5) for a transparent colour
         auto x = Args(it, a, "rgb", ["r", "g", "b", "alpha"]);
-        uint c = !x.has("g") ? cast(uint) x.num("r")
-            : (cast(uint) x.num("r") << 16) | (cast(uint) x.num("g") << 8) | cast(uint) x.num("b");
+        // past its range a channel would run into the next
+        uint channel(string n, double most)
+        {
+            immutable v = x.num(n);
+            if (!(v >= 0 && v <= most))
+                throw new HcadError(Code.type, most > 255 ? "rgb(c) takes a colour, 0xRRGGBB"
+                    : format("'%s' goes from 0 to 255, not %g", n, v), x.spanOf(n));
+            return cast(uint) v;
+        }
+        uint c = !x.has("g") ? channel("r", uint.max)
+            : (channel("r", 255) << 16) | (channel("g", 255) << 8) | channel("b", 255);
         if (x.has("alpha"))
             c = withAlpha(c, x.num("alpha"));
         return Value.integer(c);
