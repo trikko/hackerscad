@@ -741,13 +741,14 @@ Loop[] readDxf(string text, out Round[] rounds)
             pairs ~= [lines[i].strip, lines[i + 1].strip];
     }
     double scale = 1;
-    // the drawing's unit ($INSUNITS: 1 inch, 4 mm, 5 cm, 6 m; none: mm)
+    // the drawing's unit ($INSUNITS: 1 inch, 2 foot, 4 mm, 5 cm, 6 m; none: mm)
     foreach (k, p; pairs)
         if (p[0] == "9" && p[1] == "$INSUNITS" && k + 1 < pairs.length)
         {
             switch (pairs[k + 1][1])
             {
             case "1": scale = 25.4; break;
+            case "2": scale = 304.8; break;
             case "5": scale = 10; break;
             case "6": scale = 1000; break;
             default: break;
@@ -796,6 +797,16 @@ Loop[] readDxf(string text, out Round[] rounds)
                     }
             return r;
         }
+        // drawn from behind (the extrusion direction is -Z, as after a mirror): circles, arcs and polylines are
+        // then written in axes of their own, X the other way; lines, ellipses and splines in the drawing's
+        immutable behind = get("230", 1) < 0 && abs(get("210")) < 1e-6 && abs(get("220")) < 1e-6;
+        Loop placed(Loop l)
+        {
+            if (behind)
+                foreach (ref p; l)
+                    p[0] = -p[0];
+            return l;
+        }
         switch (type)
         {
         case "LINE":
@@ -808,9 +819,9 @@ Loop[] readDxf(string text, out Round[] rounds)
                 immutable n = segmentsFor(r * scale, 2 * PI);
                 foreach (k; 0 .. n)
                     l ~= [cx + r * cos(2 * PI * k / n), cy + r * sin(2 * PI * k / n)];
-                loops ~= l;
+                loops ~= placed(l);
                 rounds.length = loops.length;
-                rounds[$ - 1] = Round(cx, cy, r, r);
+                rounds[$ - 1] = Round(behind ? -cx : cx, cy, r, r);
                 break;
             }
         case "ARC":
@@ -827,7 +838,7 @@ Loop[] readDxf(string text, out Round[] rounds)
                     immutable a = a0 + (a1 - a0) * k / n;
                     l ~= [cx + r * cos(a), cy + r * sin(a)];
                 }
-                pieces ~= l;
+                pieces ~= placed(l);
                 break;
             }
         case "ELLIPSE":
@@ -840,7 +851,7 @@ Loop[] readDxf(string text, out Round[] rounds)
                 immutable n = segmentsFor(major * scale, t1 - t0);
                 foreach (k; 0 .. n + 1)
                 {
-                    immutable t = t0 + (t1 - t0) * k / n, u = cos(t), v = sin(t) * ratio;
+                    immutable t = t0 + (t1 - t0) * k / n, u = cos(t), v = sin(t) * (behind ? -ratio : ratio);
                     l ~= [cx + u * mx - v * my, cy + u * my + v * mx];
                 }
                 if (abs(t1 - t0 - 2 * PI) < 1e-9)
@@ -867,7 +878,7 @@ Loop[] readDxf(string text, out Round[] rounds)
                         bulges[$ - 1] = p[1].to!double;
                 }
                 immutable closed = (cast(int) get("70")) & 1;
-                auto l = withBulges(pts, bulges, closed != 0, scale);
+                auto l = placed(withBulges(pts, bulges, closed != 0, scale));
                 if (closed)
                     loops ~= l;
                 else
@@ -899,7 +910,7 @@ Loop[] readDxf(string text, out Round[] rounds)
                     k++;
                 }
                 j = k;
-                auto l = withBulges(pts, bulges, closed != 0, scale);
+                auto l = placed(withBulges(pts, bulges, closed != 0, scale));
                 if (closed)
                     loops ~= l;
                 else
@@ -1166,4 +1177,20 @@ unittest
         <rect x="40" width="10" height="10" display="none"/><g style="fill:red; display:none"><g><rect x="80"
         width="10" height="10"/></g></g><rect y="20" width="10" height="10" style="display:inline"/></svg>`);
     assert(shown.length == 2 && near(box(shown), [0, 70, 10, 100]), format("%s", shown));
+
+    // DXF seen from behind (extrusion -Z): x the other way for circles, arcs and polylines, not for lines
+    enum behind = "210\n0\n220\n0\n230\n-1\n";
+    Loop[] dxf(string entities, out Round[] rounds, string head = "") => readDxf(head ~ "0\nSECTION\n2\nENTITIES\n"
+        ~ entities ~ "0\nENDSEC\n0\nEOF\n", rounds);
+    Round[] rounds;
+    enum poly = "0\nLWPOLYLINE\n90\n3\n70\n1\n" ~ behind ~ "10\n10\n20\n0\n10\n30\n20\n0\n10\n30\n20\n5\n";
+    assert(near(box(dxf(poly, rounds)), [-30, 0, -10, 5]));
+    assert(near(box(dxf("0\nCIRCLE\n" ~ behind ~ "10\n10\n20\n0\n40\n2\n", rounds)), [-12, -2, -8, 2]));
+    assert(rounds[0].cx == -10);
+    // half a circle from behind closed by a line in the drawing's own axes
+    assert(near(box(dxf("0\nARC\n" ~ behind ~ "10\n10\n20\n0\n40\n2\n50\n0\n51\n180\n"
+        ~ "0\nLINE\n" ~ behind ~ "10\n-12\n20\n0\n11\n-8\n21\n0\n", rounds)), [-12, 0, -8, 2]));
+    // in feet
+    assert(near(box(dxf("0\nCIRCLE\n10\n0\n20\n0\n40\n1\n", rounds,
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n2\n0\nENDSEC\n")), [-304.8, -304.8, 304.8, 304.8]));
 }
