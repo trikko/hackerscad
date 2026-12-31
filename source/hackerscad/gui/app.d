@@ -2983,7 +2983,29 @@ private:
     /// then its problems.
     void renderConsole()
     {
+        import std.array : join;
+        import std.utf : count;
         auto b = console.getBuffer();
+        auto messages = programLog.join("\n");
+        scope (exit)
+        {
+            messagesShown = messages;
+            linesShown = modelLines;
+        }
+        // the model's lines are those shown (there can be thousands): the messages above them alone
+        if (messagesShown.length && messages.length && linesShown is modelLines)
+        {
+            TextIter a, z;
+            b.getIterAtOffset(a, 0);
+            b.getIterAtOffset(z, cast(int) messagesShown.count);
+            b.delete_(a, z);
+            b.getIterAtOffset(a, 0);
+            b.insert(a, messages);
+            b.getIterAtOffset(a, 0);
+            b.getIterAtOffset(z, cast(int) messages.count);
+            b.applyTagByName("program", a, z);
+            return showConsoleEnd();
+        }
         b.setText("");
 
         // text at the end of the console, on a line of its own, with a
@@ -3022,7 +3044,16 @@ private:
             b.applyTagByName("message-mark", a, z);
         }
         consoleHint.setVisible(modelLines.length == 0 && programLog.length == 0);
-        // keep the latest lines in view
+        showConsoleEnd();
+    }
+
+    private string messagesShown;       /// the program's messages in the console, as renderConsole wrote them
+    private ConsoleLine[] linesShown;   /// ditto, the model's lines
+
+    /// Keeps the latest lines of the console in view.
+    void showConsoleEnd()
+    {
+        auto b = console.getBuffer();
         // through a mark: scrolling to an iter now would use the old layout
         TextIter last;
         b.getEndIter(last);
@@ -3032,7 +3063,19 @@ private:
         else
             b.moveMark(end, last);
         console.scrollToMark(end, 0, false, 0, 1);
+        // again once the lines are laid out: before, their heights are a guess, and it stops short of the end
+        if (endDue)
+            return;
+        endDue = true;
+        import gid.glib.types : PRIORITY_DEFAULT_IDLE;
+        idleAdd(PRIORITY_DEFAULT_IDLE, () {
+            endDue = false;
+            console.scrollToMark(end, 0, false, 0, 1);
+            return false;
+        });
     }
+
+    private bool endDue;   /// the console is to be scrolled to its end again
 
     // ---- what a long evaluation is doing, over the view
     Box progressBox;
