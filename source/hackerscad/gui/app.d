@@ -7136,12 +7136,20 @@ private:
         editingDimension = b;
         b.setVisible(false);
         overlay.addOverlay(entry);
+        // the code can change while the field is open (an agent, the file on disk): the mark moves with the value
+        TextIter from;
+        buffer.getIterAtLineOffset(from, cast(int) d.value.line - 1, cast(int) d.value.col - 1);
+        auto place = buffer.createMark(null, from, false);
         bool done;
         void finish(string value)
         {
             if (done)
                 return;
             done = true;
+            TextIter at;
+            buffer.getIterAtMark(at, place);
+            buffer.deleteMark(place);
+            immutable line = cast(uint) at.getLine() + 1, col = cast(uint) at.getLineOffset() + 1;
             // away from the signal handler: the entry goes, the button comes back
             idleAdd(PRIORITY_DEFAULT, () {
                 overlay.removeOverlay(entry);
@@ -7154,9 +7162,11 @@ private:
                 return;
             try
             {
-                auto e = replaceArgument(text(), path, d.value.line, d.value.col, value);
+                if (argumentText(text(), path, line, col) != current)
+                    return info("the value was changed meanwhile: not written");
+                auto e = replaceArgument(text(), path, line, col, value);
                 applyEdit(e);
-                info(format("line %d: %s → %s", d.value.line, current, value));
+                info(format("line %d: %s → %s", line, current, value));
             }
             catch (Exception ex)
                 info(ex.msg);
