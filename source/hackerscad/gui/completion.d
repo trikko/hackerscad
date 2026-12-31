@@ -73,6 +73,11 @@ final class EditorCompletion
             else
                 updateSignatureSoon();
         }, Yes.After);
+        // the cursor moved with no change of the code (Home, an arrow): the list was for where it was
+        buffer.connectNotify("cursor-position", () {
+            if (list.getVisible() && buffer.getCharCount() == listChars && cursorOffset() != listCursor)
+                hideList();
+        });
         auto click = new GestureClick;
         // a click only places the cursor (or picks a line): the signature is for typing
         click.connectPressed(() { hide(); });
@@ -159,6 +164,7 @@ private:
     Label doc, sigLabel;
     Grid sigForms;
     CompletionResult current;
+    int listCursor, listChars;   /// the cursor and the length of the code (characters) the list was made for
     uint pending, sigPending;
 
     static bool isWordChar(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
@@ -229,13 +235,16 @@ private:
         return buffer.getText(s, e, true);
     }
 
-    /// The cursor as a byte offset of `src` (GTK counts characters).
-    size_t cursorByte(string src)
+    /// The cursor, in characters from the start.
+    int cursorOffset()
     {
         TextIter it;
         buffer.getIterAtMark(it, buffer.getInsert());
-        return toUTFindex(src, it.getOffset());
+        return it.getOffset();
     }
+
+    /// The cursor as a byte offset of `src` (GTK counts characters).
+    size_t cursorByte(string src) => toUTFindex(src, cursorOffset());
 
     void schedule(bool show, bool manual)
     {
@@ -274,6 +283,8 @@ private:
             hideList();
             return;
         }
+        listCursor = cursorOffset();
+        listChars = buffer.getCharCount();
         fill();
         place(list, current.from);
         list.popup();
@@ -554,6 +565,9 @@ private:
             return;
         auto c = current.items[i];
         auto src = text();
+        // the cursor before the word: what lies between is not the prefix
+        if (cursorByte(src) < current.from)
+            return hideList();
         TextIter a, b;
         buffer.getIterAtOffset(a, cast(int) count(src[0 .. current.from]));
         buffer.getIterAtMark(b, buffer.getInsert());
