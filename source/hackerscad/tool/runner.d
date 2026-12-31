@@ -1195,16 +1195,13 @@ final class Run
 Run evaluateModel(RunOptions o)
 {
     auto run = new Run;
-    if (o.cache !is null)
-    {
-        o.cache.beginRun();
-        run.interp = new Interp(o.cache);
-    }
-    else
-        run.interp = new Interp(new OcctKernel);
+    // one of its own when none is shared: a model asks for the same shape and the same measure more than once
+    // (a library's parts, the volume a check and the report both want)
+    auto cache = o.cache !is null ? o.cache : new CachingKernel(new OcctKernel);
+    cache.beginRun();
+    run.interp = new Interp(cache);
     scope (exit)
-        if (o.cache !is null)
-            o.cache.endRun(run.ok);
+        cache.endRun(run.ok);
     run.interp.overrides = o.overrides;
     run.drawingName = o.drawing;
     run.tolerance = o.tolerance;
