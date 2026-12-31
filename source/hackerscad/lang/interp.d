@@ -3058,6 +3058,10 @@ final class Interp
         case "int", "long", "size_t":
             if (!v.isNum || v.n.dim != Dim.none || v.n.value != floor(v.n.value))
                 fail();
+            // infinity too: cast to a long it is a number of its own
+            if (!(abs(v.n.value) <= maxExactInt))
+                throw new HcadError(Code.limit, format("%s: %s is too large for an exact integer (at most %s)", what, v,
+                    maxExactInt), span);
             return Value.integer(cast(long) v.n.value);
         case "double", "float", "real":
             if (!v.isNum || v.n.dim != Dim.none)

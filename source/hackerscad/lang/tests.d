@@ -7535,3 +7535,11 @@ unittest
         ~ "writeln(s.profile.area);", "47.1239 mm^2");
     expectOut("writeln(circle(10).outline(10, round: 1e30).length);", "10");
 }
+
+unittest
+{
+    // infinity, or a number past the exact integers, is no int (it became -9223372036854775808)
+    foreach (v; ["1.0 / 0", "-1e300", "5e18"])
+        assert(errorIn("int n = " ~ v ~ ";").message.canFind("too large for an exact integer"), v);
+    expectOut("int n = 1e15; writeln(n);", "1000000000000000");
+}
