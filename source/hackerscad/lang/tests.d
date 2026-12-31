@@ -7591,3 +7591,26 @@ unittest
     }, `one1 two22 three3 four4 five5 ["one", "two", "three", "four", "five"][1, 22, 3, 4, 5]`
         ~ "[one: 1, two: 22, three: 3, four: 4, five: 5]\n5 4 3 22 1 3b1è0a1 true");
 }
+
+unittest
+{
+    // a declared type holds for what an associative array holds, as for a list: a text among ints is an error,
+    // a bare number among lengths is one
+    expectErr(`int[string] q = ["a": "x"];`, Code.type);
+    expectErr(`int[string] q = [1: 1];`, Code.type);
+    expectErr(`int[string] q; q["a"] = 5.deg;`, Code.type);
+    expectErr(`int[string] q; q["a"] = 1; q["b"] = "x";`, Code.type);
+    expectErr(`int[string] q; q["a"] = 1; q[2] = 1;`, Code.type);
+    expectOut(q{
+        Length[string] m = ["a": 10];
+        m["b"] = 2;
+        m["c"] = 3;
+        string[Length] n = [5: "five"];
+        n[6] = "six";
+        n[6.mm] ~= "!";
+        writeln(m, n, n[5], n[5.mm], 5 in n, 7 in n);
+        int[][string] lists = ["x": [1, 2]];
+        lists["y"] = [3];
+        writeln(lists);
+    }, "[a: 10 mm, b: 2 mm, c: 3 mm][5 mm: five, 6 mm: six!]fivefivetruefalse\n[x: [1, 2], y: [3]]");
+}

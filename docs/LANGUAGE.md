@@ -22,7 +22,7 @@ This page lists everything in brief; the [guides by topic](GUIDES.md) explain ea
   - Named arguments: `f(x: 1)`.
   - Lambdas: `x => e`, `(a, b) => e`, `(int x) { return x; }`.
   - Functions are ordinary arguments: `xs.map(x => x * 2)`, `xs.map(&twice)`.
-  - Array literals `[1, 2]` and associative literals `["a": 1]`, which keep the order their keys were put in (`foreach`, `.keys`, `.values`, `writeln`).
+  - Array literals `[1, 2]` and associative literals `["a": 1]`, which keep the order their keys were put in (`foreach`, `.keys`, `.values`, `writeln`); a declared `Length[string]` checks what it holds, as a list does.
   - Slices `a[1 .. $]`, concatenation `~`, `in`.
   - Struct literals `Screw("M3", 3.mm)` or `Screw(d: 3.mm)`.
 - **Paren-less calls:** a declared function whose parameters all have defaults is called when named without parentheses (`body.bbox`, `nextTo(body, …)`). Use `&f` to pass the function itself.

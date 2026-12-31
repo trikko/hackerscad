@@ -2047,10 +2047,17 @@ final class Interp
                                 ? coerce(v, t.type.elem, env.mod, id.span, "'" ~ id.name ~ "'", t.mod) : v;
                             return;
                         }
-                        // a table's declared type checks only that it is a table (coerce), as a copy would
                         if (cur.kind == Kind.aa)
                         {
-                            cur.aa.set(aaKey(i, ix.span), i, v);
+                            auto e = v;
+                            // (cur may move while the types are looked up: the table itself does not)
+                            auto table = cur.aa;
+                            if (t !is null && t.type.isAA)
+                            {
+                                i = coerce(i, t.type.key, env.mod, id.span, "a key of '" ~ id.name ~ "'", t.mod);
+                                e = coerce(v, t.type.elem, env.mod, id.span, "'" ~ id.name ~ "'", t.mod);
+                            }
+                            table.set(aaKey(i, ix.span), i, e);
                             return;
                         }
                     }
@@ -3066,7 +3073,16 @@ final class Interp
         {
             if (v.kind != Kind.aa)
                 fail();
-            return v;
+            auto table = new AAVal;
+            table.keyDim = t.key.isArray || t.key.isAA ? Dim.none : t.key.name == "Length" ? Dim.length
+                : t.key.name == "Angle" ? Dim.angle : Dim.none;
+            foreach (i, k; v.aa.keys)
+            {
+                auto key = coerce(k, t.key, mod, span, format("a key of %s", what), typeScope);
+                table.set(aaKey(key, span), key, coerce(v.aa.vals[i], t.elem, mod, span, format("%s[%s]", what, k),
+                    typeScope));
+            }
+            return Value.make(Kind.aa, table);
         }
         switch (t.name)
         {
