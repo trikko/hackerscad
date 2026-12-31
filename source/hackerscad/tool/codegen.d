@@ -2501,7 +2501,12 @@ ParamWrite writeParams(string source, string file, string[string] values, string
             size_t indent = ls;
             while (indent < source.length && (source[indent] == ' ' || source[indent] == '\t'))
                 indent++;
-            changes ~= Change(ls, 0, source[ls .. indent] ~ attr ~ "\n");
+            // another declaration before it on that line would take the preset: next to its own annotations then
+            immutable own = offsetOf(source, v.attrs[0].span);
+            if (own > ls && !blank(source[ls .. own]))
+                changes ~= Change(own, 0, attr ~ " ");
+            else
+                changes ~= Change(ls, 0, source[ls .. indent] ~ attr ~ "\n");
         }
     }
     foreach (name; values.byKey)
@@ -2672,4 +2677,12 @@ unittest
         auto a = splitPart(src, "m.hcad", "p", Vec3(0, 0, 1), 0).apply(src);
         assert(a.canFind(`@parts("red", varied: true)`), a);
     }
+}
+
+unittest
+{
+    // two parameters on a line: the preset goes to its own
+    auto two = "@param(\"A\") immutable a = 1.mm; @param(\"B\") immutable b = 2.mm;\n";
+    auto w = writeParams(two, "m.hcad", ["b": "3.mm"], "big").edit.apply(two);
+    assert(w == "@param(\"A\") immutable a = 1.mm; @preset(\"big\", 3.mm) @param(\"B\") immutable b = 2.mm;\n", w);
 }
