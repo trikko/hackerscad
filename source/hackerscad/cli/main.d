@@ -245,7 +245,7 @@ int main(string[] args)
             string original;
             try
                 getopt(args, "original", &original);
-            catch (GetOptException e)
+            catch (Exception e)   // an unknown option, or a value that is not a number
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -271,7 +271,7 @@ int main(string[] args)
             bool asJson;
             try
                 getopt(args, "part", &part, "json", &asJson);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -306,7 +306,7 @@ int main(string[] args)
             try
                 getopt(args, "part", &part, "plane", &plane, "at", &at, "projection", &projection, "compare", &other,
                     "o|output", &out_, "region", &region, "no-sketch", &noSketch);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -361,7 +361,7 @@ int main(string[] args)
             try
                 getopt(args, "a", &pa, "b", &pb, "tolerance", &tol, "o|output", &out_, "json", &asJson,
                     "focus", &focusArg, "from", &from, "look-at", &lookAt, "size", &size, "cut", &cut, "views", &views);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -413,7 +413,7 @@ int main(string[] args)
             try
                 getopt(args, "a", &pa, "b", &pb, "depth", &depth, "fixed", &fixed, "voids", &voids, "views", &views,
                     "o|output", &out_, "focus", &focusArg, "from", &from, "look-at", &lookAt, "size", &size, "cut", &cut);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -456,7 +456,7 @@ int main(string[] args)
             double step = 0;
             try
                 getopt(args, "part", &part, "axis", &axis, "step", &step);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -482,7 +482,7 @@ int main(string[] args)
             double res = 0;
             try
                 getopt(args, "a", &pa, "b", &pb, "resolution", &res, "o|output", &out_, "focus", &focusArg);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -525,7 +525,7 @@ int main(string[] args)
             int evaluations = 60;
             try
                 getopt(args, "a", &pa, "b", &pb, "param", &names, "evaluations", &evaluations);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -554,7 +554,7 @@ int main(string[] args)
             try
                 getopt(args, "a", &pa, "b", &pb, "tolerance", &tol, "each", &each, "no-voids", &noVoids, "detail", &detail, "look", &look,
                     "o|output", &out_);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -605,7 +605,7 @@ int main(string[] args)
             string pa, pb, out_, focusArg;
             try
                 getopt(args, "a", &pa, "b", &pb, "o|output", &out_, "focus", &focusArg);
-            catch (GetOptException e)
+            catch (Exception e)
             {
                 stderr.writeln("error: ", e.msg);
                 return 2;
@@ -652,7 +652,7 @@ int main(string[] args)
             "quality", &quality, "part", &only, "one-object", &oneObject, "json", &json, "printability", &o.printability,
             "overhang", &o.overhangAngle, "min-wall", &o.minWall, "from", &from, "look-at", &lookAt, "size", &size,
             "cut", &cut, "opaque", &opaque);
-    catch (GetOptException e)
+    catch (Exception e)
     {
         stderr.writeln("error: ", e.msg);
         return 2;
