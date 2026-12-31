@@ -172,6 +172,13 @@ struct Parser
             auto s = parseStatement(attrs, true);
             if (auto v = cast(VarDecl) s)
                 v.isPrivate = isPrivate;
+            else if (auto b = cast(Block) s)
+            {
+                // `private immutable a = 1, b = 2;`: each of them
+                foreach (x; b.stmts)
+                    if (auto v = cast(VarDecl) x)
+                        v.isPrivate = isPrivate;
+            }
             else if (auto f = cast(FuncDecl) s)
                 f.isPrivate = isPrivate;
             else if (attrs.length)

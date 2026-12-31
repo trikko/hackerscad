@@ -7623,3 +7623,20 @@ unittest
         expectErr("auto x = " ~ e ~ ";", Code.units);
     expectOut("writeln(2.mm ^^ 3, \" \", 2.mm ^^ -1, \" \", 2.0 ^^ 0.5, \" \", 2 ^^ 1000.0 > 1);", "8 mm^3 0.5 mm^-1 1.41421 true");
 }
+
+unittest
+{
+    // private holds for every name of a declaration, not only for one alone
+    auto dir = buildPath(tempDir, "hcad-private-list");
+    mkdirRecurse(dir);
+    scope (exit)
+        rmdirRecurse(dir);
+    write(buildPath(dir, "secret.hcad"), "module secret; private immutable aa = 1, bb = 2; immutable cc = aa + bb, dd = 4;");
+    foreach (name; ["aa", "bb"])
+    {
+        auto r = make().runSource("import secret; unittest { writeln(" ~ name ~ "); }", buildPath(dir, "model.hcad"));
+        assert(r.diagnostics.canFind!(d => d.message.canFind("'" ~ name ~ "' is private")), name);
+    }
+    auto r = make().runSource("import secret; unittest { writeln(cc, dd); }", buildPath(dir, "model.hcad"));
+    assert(r.log.length == 1 && r.log[0].text == "34");
+}
