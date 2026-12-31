@@ -7452,3 +7452,18 @@ unittest
         Surface flat = box(5, 5, 5).removeFaces(faces.top, open: true).color("red");
     }, "true\n20 mm");
 }
+
+unittest
+{
+    // a library's defaults are in the library's unit, whatever the model's; what the model gives is in its own
+    auto dir = buildPath(tempDir, "hcad-default-units");
+    mkdirRecurse(dir);
+    scope (exit)
+        rmdirRecurse(dir);
+    write(buildPath(dir, "inlib.hcad"), "@unit(inch) module inlib; Length f(Length d = 5) => d;\n"
+        ~ "struct S { Length d = 5; Length e = 1; }");
+    auto r = make().runSource("import inlib; unittest { writeln(f(), \" \", f(5), \" \", S(e: 2)); }",
+        buildPath(dir, "model.hcad"));
+    assert(r.log.length == 1 && r.log[0].text == "127 mm 5 mm S(d: 127 mm, e: 2 mm)",
+        r.log.map!(l => l.text).join);
+}

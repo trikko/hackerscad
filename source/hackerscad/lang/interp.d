@@ -2774,6 +2774,8 @@ final class Interp
         {
             Value v;
             Span vs = args.span;
+            // a bare number given is in the caller's unit, one written as a default in this module's
+            ModuleVal from = args.caller;
             if (i < args.positional.length)
             {
                 v = args.positional[i];
@@ -2791,12 +2793,13 @@ final class Interp
             {
                 v = eval(p.defaultValue, env);
                 vs = p.defaultValue.span;
+                from = c.mod;
             }
             else
                 throw new HcadError(Code.missingArg, format("missing argument '%s' for '%s'", p.name, c.name), args.span);
             if (p.type)
             {
-                v = coerce(v, p.type, args.caller, vs, "argument '" ~ p.name ~ "'", c.mod);
+                v = coerce(v, p.type, from, vs, "argument '" ~ p.name ~ "'", c.mod);
                 env.vars.setType(symOf(p), Env.Typed(p.type, c.mod));
             }
             env.vars.set(symOf(p), v);
@@ -2933,15 +2936,22 @@ final class Interp
         foreach (i, f; def.fields)
         {
             Value v;
+            // a bare number given is in the caller's unit, a field's initializer in the struct's module's
+            ModuleVal from = args.caller;
             if (i < args.positional.length)
+            {
                 v = args.positional[i];
+            }
             else if (auto nv = f.name in args.named)
                 v = *nv;
             else if (f.init)
+            {
                 v = eval(f.init, def.mod.env);
+                from = def.mod;
+            }
             else
                 v = defaultOf(f.type, def.mod, args.span);
-            fields[i] = coerce(v, f.type, args.caller, args.span, "field '" ~ f.name ~ "'", def.mod);
+            fields[i] = coerce(v, f.type, from, args.span, "field '" ~ f.name ~ "'", def.mod);
         }
         foreach (name; args.namedOrder)
             if (def.fieldIndex(name) < 0)
