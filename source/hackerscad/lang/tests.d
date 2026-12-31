@@ -7640,3 +7640,13 @@ unittest
     auto r = make().runSource("import secret; unittest { writeln(cc, dd); }", buildPath(dir, "model.hcad"));
     assert(r.log.length == 1 && r.log[0].text == "34");
 }
+
+unittest
+{
+    // choices in the parameter's unit, as its min and max; a limit that is no number is said, not ignored
+    auto r = runModel("@param(choices: [10, 20]) immutable w = 10.mm; @param(choices: [30, 45]) immutable a = 45.deg; "
+        ~ "@part Solid p() => box(w, w, w);");
+    assert(r.params[0].choices[1].toString == "20 mm" && r.params[1].choices[0].toString == "30°");
+    assert(error(`@param(min: "5") immutable z = 3.mm;`).message.canFind("min, max and step are numbers"));
+    assert(error("@param(choices: [10, 20]) immutable w = 15.mm;").message.canFind("not one of [10 mm, 20 mm]"));
+}

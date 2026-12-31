@@ -1097,6 +1097,11 @@ final class Interp
         p.min = inUnit(p.min);
         p.max = inUnit(p.max);
         p.step = inUnit(p.step);
+        p.choices = p.choices.map!(c => inUnit(c)).array;
+        foreach (lim; [p.min, p.max, p.step])
+            if (lim.kind != Kind.void_ && !(lim.isNum && def.isNum))
+                throw new HcadError(Code.type, format("min, max and step are numbers, the limits of a number: '%s' is %s, "
+                    ~ "not to be held by %s", d.name, def.typeName, lim.typeName), a.span);
         foreach (lim; [p.min, p.max, p.step])
             if (lim.isNum && def.isNum && lim.n.dim != def.n.dim)
                 throw new HcadError(Code.units, format("the limits of '%s' must be in %s, like its value, not %s", d.name,
