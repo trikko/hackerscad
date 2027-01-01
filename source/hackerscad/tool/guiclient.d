@@ -474,8 +474,13 @@ version (Posix) unittest
         {
             set.reset();
             set.add(listener);
-            if (Socket.select(set, null, null, 50.msecs) > 0)
+            if (Socket.select(set, null, null, 50.msecs) <= 0)
+                continue;
+            // on macOS accept throws when the client has already gone, as windowAlive's has
+            try
                 serve(listener.accept());
+            catch (SocketException)
+                continue;
         }
     });
     server.start();
