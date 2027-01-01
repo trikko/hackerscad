@@ -173,6 +173,7 @@ int main(string[] args)
         import hackerscad.about;
         writeln(appName, " ", appVersion, " - ", appSummary);
         writeln(appCopyright, " - ", appWebsite);
+        writeln("running on ", occtText());
         writeln("license: ", appLicense);
         writeln("\nbuilt with:");
         write(componentList());

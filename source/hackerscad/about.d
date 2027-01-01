@@ -54,6 +54,21 @@ immutable Component[] components = [
         "LicenseRef-Microsoft-VC-Redistributable", "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files"),
 ];
 
+/// The OpenCascade running now, asked to its libraries: "OpenCascade 8.0.2". They may be other than the ones
+/// hackerscad was built on (the system's, updated since).
+string occtText()
+{
+    import std.string : fromStringz;
+    import hackerscad.kernel.occt.c : hc_occt_version;
+    return "OpenCascade " ~ hc_occt_version().fromStringz.idup;
+}
+
+unittest
+{
+    import std.regex : ctRegex, matchFirst;
+    assert(occtText().matchFirst(ctRegex!`^OpenCascade \d+\.\d+\.\d+$`), occtText());
+}
+
 /// One line per component, for `hcad --version`.
 string componentList()
 {

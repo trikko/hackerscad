@@ -85,6 +85,10 @@ private:
         auto ver = new Label("Version " ~ appVersion);
         ver.setXalign(0);
         titles.append(ver);
+        auto kernel = new Label(occtText());
+        kernel.setXalign(0);
+        kernel.setTooltipText("The solid modelling library running now");
+        titles.append(kernel);
         auto by = new Label(appCopyright);
         by.addCssClass("dim-label");
         by.setXalign(0);

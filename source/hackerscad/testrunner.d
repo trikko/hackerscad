@@ -12,7 +12,7 @@ import core.time : Duration, MonoTime;
 /// The modules whose blocks are run and timed one by one; a module with tests
 /// that is not here runs whole, timed as one, with a note to add it.
 private immutable string[] modules = [
-    "hackerscad.drawing.layout", "hackerscad.drawing.sheet", "hackerscad.examples", "hackerscad.geom.color",
+    "hackerscad.about", "hackerscad.drawing.layout", "hackerscad.drawing.sheet", "hackerscad.examples", "hackerscad.geom.color",
     "hackerscad.geom.deviation", "hackerscad.geom.hull", "hackerscad.geom.mesh", "hackerscad.geom.meshfeatures",
     "hackerscad.geom.noise", "hackerscad.geom.outlinefit", "hackerscad.geom.printability", "hackerscad.geom.spline", "hackerscad.geom.stack",
     "hackerscad.geom.tiling", "hackerscad.geom.vec", "hackerscad.geom.voxeldiff", "hackerscad.io.meshread",

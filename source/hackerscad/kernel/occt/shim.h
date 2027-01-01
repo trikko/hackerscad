@@ -24,6 +24,8 @@ enum { HC_FUSE = 0, HC_CUT = 1, HC_COMMON = 2 };
 enum { HC_EDGE_LINE = 0, HC_EDGE_CIRCLE = 1, HC_EDGE_OTHER = 2 };
 
 const char *hc_last_error(void);
+/* The version of the OpenCascade libraries running now (8.0.2), asked to them. */
+const char *hc_occt_version(void);
 
 /* Workarounds for bugs of OpenCascade (WORKAROUND in shim.cpp), all on at
  * start. A test turns one off to see whether the bug is still there. */

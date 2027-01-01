@@ -2833,7 +2833,8 @@ private:
         import gid.gdk.display : Display;
         import gid.gdk.rectangle : Rectangle;
         import gid.gtk.settings : Settings;
-        string[] r = [format("%s %s", appName, appVersion), "system: " ~ systemText(),
+        string[] r = [format("%s %s", appName, appVersion), "running on " ~ occtText(),
+            "system: " ~ systemText(),
             format("GTK %s.%s.%s, libadwaita %s.%s.%s", imported!"gid.gtk.global".getMajorVersion(),
                 imported!"gid.gtk.global".getMinorVersion(), imported!"gid.gtk.global".getMicroVersion(),
                 imported!"gid.adw.global".getMajorVersion(), imported!"gid.adw.global".getMinorVersion(),

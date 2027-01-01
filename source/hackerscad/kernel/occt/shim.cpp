@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include <Standard_Version.hxx>
+#include <Standard_VersionInfo.hxx>
 #include <Standard_Failure.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -453,6 +454,8 @@ static hc_shape *primitive(const TopoDS_Shape &s)
 extern "C" {
 
 const char *hc_last_error(void) { return g_error.c_str(); }
+
+const char *hc_occt_version(void) { return OCCT_Version_String_Complete(); }
 
 // the WORKAROUNDs below that a test can turn off (hc_workaround)
 static std::atomic<bool> g_workarounds[7] = {{true}, {true}, {true}, {true}, {true}, {true}, {true}};

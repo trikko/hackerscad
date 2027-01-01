@@ -19,6 +19,7 @@ enum HC_FUSE = 0, HC_CUT = 1, HC_COMMON = 2;
 enum HC_EDGE_LINE = 0, HC_EDGE_CIRCLE = 1, HC_EDGE_OTHER = 2;
 
 const(char)* hc_last_error();
+const(char)* hc_occt_version();
 
 enum HC_WORKAROUND_MESH_DIVIDE = 0, HC_WORKAROUND_SHELL_STRATEGIES = 1, HC_WORKAROUND_HELIX_PIECES = 2,
     HC_WORKAROUND_MESH_VOLUME = 3,
